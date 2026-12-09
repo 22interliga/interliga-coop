@@ -207,7 +207,13 @@ async function refresh(){
     let statusChip = `<span class="chip go"><i></i>Aguardando</span>`;
     if(finalizado) statusChip = `<span class="chip mut"><i></i>Finalizado</span>`;
     else if(pendenteIdx > 0) statusChip = `<span class="chip brand"><i></i>Em rota (parada ${pendenteIdx+1}/${f.paradas.length})</span>`;
-    if(!finalizado && T.toMin(pendente.previsto) < nowM - COOP.TOLERANCIA_MIN){
+    // CMD002 seção 11 — correção do atraso indefinido: o horário previsto é
+    // fixo (ancorado em PRIMEIRA_SAIDA), então fora da janela real da
+    // demonstração o relógio sempre está "depois" do previsto. Acima de
+    // ATRASO_MAX_EXIBICAO_MIN sem check-in, trata como viagem antiga/não
+    // realizada (sem chip de atraso), não como atraso em curso indefinido.
+    const atrasoBruto = !finalizado ? nowM - T.toMin(pendente.previsto) : 0;
+    if(!finalizado && atrasoBruto > COOP.TOLERANCIA_MIN && atrasoBruto <= (COOP.ATRASO_MAX_EXIBICAO_MIN||180)){
       statusChip = `<span class="chip stop"><i></i>Atrasado</span>`;
     }
 

@@ -87,18 +87,17 @@ async function bootTv(){
     const linhas = montarLinhasFrota(veic, fila, pes, posicoesSim || Simulador.cacheVisual);
     $("#tvKpis").innerHTML = frotaKpisHTML(linhas).replace('class="frota-kpis"','class="tv-kpis" id="tvKpis"');
 
-    const nowM = T.now();
+    const porVeiculo = Object.fromEntries(linhas.map(l=>[l.veiculo.id,l]));
     $("#board").innerHTML = fila.length ? fila.map(f => {
       const v = veic.find(x=>x.id===f.veiculoId) || {};
       const p0 = f.paradas[0];
-      const finalizado = f.paradas.every(p=>p.real);
       const sim = (posicoesSim||Simulador.cacheVisual)?.[f.veiculoId];
       const pertoB = sim && sim.paradaAtualId === pontoB?.id && sim.pertoDePonto;
-      const late = !p0.real && T.toMin(p0.previsto) < nowM - COOP.TOLERANCIA_MIN;
-      const status = finalizado ? '<span class="chip mut"><i></i>Finalizado</span>'
-        : p0.real ? '<span class="chip brand"><i></i>Saiu</span>'
-        : late ? '<span class="chip stop"><i></i>Atrasado</span>'
-        : '<span class="chip go"><i></i>No horário</span>';
+      // reaproveita o MESMO status já corrigido em montarLinhasFrota (CMD002
+      // seção 11) — evita recalcular "atrasado" na mão a partir do relógio
+      // real, que é exatamente o bug de atraso indefinido antes do fim.
+      const st = STATUS_FROTA[porVeiculo[f.veiculoId]?.status] || STATUS_FROTA.aguardando;
+      const status = `<span class="chip ${st.chip}"><i></i>${st.label}</span>`;
       const fiscal = f.paradas.some(p=>p.registros?.length) ? "Presencial" : "Automática";
       return `<div class="board-row ${pertoB?'near-b':''}">
         <span class="ord">${f.filaPosicao}</span>

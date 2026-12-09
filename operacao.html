@@ -203,7 +203,8 @@ function renderFila(fila){
     const v = VEIC.find(x=>x.id===f.veiculoId)||{};
     const p0 = f.paradas[0];
     const finalizado = f.paradas.every(p=>p.real);
-    const late = !p0.real && T.toMin(p0.previsto) < nowM - COOP.TOLERANCIA_MIN;
+    const atrasoBruto = nowM - T.toMin(p0.previsto);
+    const late = !p0.real && atrasoBruto > COOP.TOLERANCIA_MIN && atrasoBruto <= (COOP.ATRASO_MAX_EXIBICAO_MIN||180);
     const status = finalizado ? '<span class="chip mut"><i></i>Finalizado</span>'
       : p0.real ? '<span class="chip brand"><i></i>Saiu</span>'
       : late ? '<span class="chip stop"><i></i>Atrasado</span>'

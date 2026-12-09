@@ -245,8 +245,15 @@ function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim){
       const finalizado = row.paradas.every(p=>p.real);
       if(finalizado) status = "finalizado";
       else if(sim) status = v.demoSemSinal && sim.atrasoMin>0 ? "sem-sinal" : sim.status==="em-viagem" ? (sim.atrasoMin>0?"atrasado":"em-viagem") : sim.status;
-      else if(!p0.real && T.toMin(p0.previsto) < nowM - COOP.TOLERANCIA_MIN) status = "atrasado";
       else if(p0.real) status = "em-viagem";
+      // CMD002 seção 11 — correção do bug de "atrasado" indefinido: antes,
+      // qualquer viagem sem check-in real e cujo horário previsto (fixo,
+      // ancorado na 1ª saída da manhã) já tivesse passado no relógio real
+      // virava "Atrasado" para sempre, mesmo fora da simulação — como o
+      // dia de demonstração é todo simulado, isso marcava a frota inteira
+      // como atrasada o dia todo. Sem a simulação rodando, o status correto
+      // é apenas "Aguardando": o atraso de verdade só existe depois que o
+      // dia é iniciado (sim.atrasoMin, calculado pelo Simulador).
       else status = "aguardando";
 
       const pB = row.paradas[Math.min(COOP.PONTO_B_INDEX ?? 2, row.paradas.length-1)];

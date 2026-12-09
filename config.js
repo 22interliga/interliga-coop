@@ -22,6 +22,13 @@ window.COOP = {
   INTERVALO_MIN: 10,                  // intervalo padrão entre saídas
   PRIMEIRA_SAIDA: "05:00",            // horário da 1ª saída
   TOLERANCIA_MIN: 3,                  // atraso tolerado antes de marcar "atrasado"
+  // CMD002 seção 11 — correção do "atraso indefinido": o horário previsto é
+  // fixo (ancorado em PRIMEIRA_SAIDA), então fora da janela real da operação
+  // o relógio do navegador fica sempre "depois" do previsto. Acima deste
+  // tanto de minutos sem check-in, o painel deixa de chamar de "Atrasado"
+  // (que sugere uma viagem ainda em curso) — é tratado como viagem antiga/
+  // não realizada, não uma viagem atual atrasada indefinidamente.
+  ATRASO_MAX_EXIBICAO_MIN: 180,
   INTERVALO_PARADA_MIN: 15,           // intervalo entre paradas (saída → parada 1 → parada 2...)
   ROTA_PADRAO: "rota_candeias_madre",  // id da rota padrão
 

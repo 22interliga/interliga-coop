@@ -85,13 +85,25 @@ function render(){
   if(FILT==="out") rows=rows.filter(f=>f.valor<0);
   $("#lista").innerHTML = rows.length ? `<table class="table"><thead><tr>
     <th>Data</th><th>Tipo</th><th>Descrição</th><th class="right">Valor</th><th></th></tr></thead><tbody>`+
-    rows.map(f=>`<tr><td class="num">${(f.data||"").split("-").reverse().join("/")}</td>
+    rows.map(f=>{
+      // CMD003 seção 07 — estorno auditado substitui a exclusão simples:
+      // o lançamento original nunca some (f.estornadoEm marca que já foi
+      // corrigido); o próprio estorno (f.estornoDeId) não pode ser re-estornado.
+      let acao = `<button class="btn ghost sm" data-estornar="${f.id}">Estornar</button>`;
+      if(f.estornoDeId) acao = `<span class="chip mut" style="font-size:11px"><i></i>Estorno</span>`;
+      else if(f.estornadoEm) acao = `<span class="chip warn" style="font-size:11px"><i></i>Estornado</span>`;
+      return `<tr><td class="num">${(f.data||"").split("-").reverse().join("/")}</td>
       <td><span class="chip ${f.valor<0?"stop":"go"}"><i></i>${esc(f.tipo)}</span></td>
       <td>${esc(f.descricao)}</td>
       <td class="right num moneyval" style="color:${f.valor<0?"var(--stop)":"var(--go)"};font-weight:700">${money(f.valor)}</td>
-      <td class="right"><button class="btn ghost sm" data-d="${f.id}">Excluir</button></td></tr>`).join("")
+      <td class="right">${acao}</td></tr>`;
+    }).join("")
     +`</tbody></table>` : `<div class="table-empty">Nenhum lançamento.</div>`;
-  $$("#lista [data-d]").forEach(b=>b.onclick=async()=>{ await DB.del("financeiro",b.dataset.d); await load(); render(); toast("Removido"); });
+  $$("#lista [data-estornar]").forEach(b=>b.onclick=async()=>{
+    if(!confirm("Estornar este lançamento? O registro original é preservado e um lançamento de correção é criado — nada é apagado.")) return;
+    try{ await estornarLancamento(b.dataset.estornar); await load(); render(); toast("Lançamento estornado","go"); }
+    catch(e){ toast(e.message,"stop"); }
+  });
 }
 </script>
 </body>

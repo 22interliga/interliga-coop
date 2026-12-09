@@ -321,6 +321,29 @@ async function abrirFichaVeiculo(veiculoId, veiculos, pessoas){
 // (funciona com ou sem a simulação de telemetria rodando). posicoesSim
 // (opcional) é o retorno do Simulador, usado só para refinar o status
 // "em-viagem"/atraso em tempo real quando a simulação está ativa.
+// CMD003 seção 07 — "substituir exclusão simples de lançamentos consolidados
+// por estorno auditado": nunca apaga o lançamento original (preserva o
+// histórico anual/saldo de abertura pedido na mesma seção) — marca-o como
+// estornado e cria um 2º lançamento, de valor invertido, referenciando o
+// original. O caixa consolidado soma os dois e fecha certo; o histórico
+// mostra os dois lados da correção, não um buraco silencioso.
+async function estornarLancamento(financeiroId){
+  const original = await DB.get("financeiro", financeiroId);
+  if(!original) throw new Error("Lançamento não encontrado.");
+  if(original.estornadoEm) throw new Error("Este lançamento já foi estornado.");
+  if(original.estornoDeId) throw new Error("Um estorno não pode ser estornado — lance um novo registro se precisar corrigir.");
+  const estorno = {
+    id: DB.uid(), tipo: original.tipo, valor: -Number(original.valor||0),
+    descricao: `Estorno: ${original.descricao||original.tipo}`, data: T.today(),
+    estornoDeId: original.id, ts: Date.now()
+  };
+  await DB.put("financeiro", estorno);
+  original.estornadoEm = Date.now();
+  await DB.put("financeiro", original);
+  await logAuditAction?.("Estorno de lançamento financeiro", `id=${original.id} valor=${original.valor} descricao=${original.descricao||""}`);
+  return estorno;
+}
+
 // CMD003 seção 04 — link/QR individual da viagem com validade e escopo:
 // ver LINK_VIAGEM_SEGREDO em config.js para a ressalva de segurança.
 function hashSimples(str){

@@ -321,7 +321,21 @@ async function abrirFichaVeiculo(veiculoId, veiculos, pessoas){
 // (funciona com ou sem a simulação de telemetria rodando). posicoesSim
 // (opcional) é o retorno do Simulador, usado só para refinar o status
 // "em-viagem"/atraso em tempo real quando a simulação está ativa.
-function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim, data){
+// {veiculoId: motoristaId} de toda sessão de condução aberta agora — ver
+// condutorAtivoPorVeiculo em montarLinhasFrota, abaixo.
+async function condutoresAtivosMapa(){
+  const sessoes = await DB.all("sessoesCondutor");
+  const mapa = {};
+  sessoes.forEach(s=>{ if(!s.encerradoEm) mapa[s.veiculoId] = s.motoristaId; });
+  return mapa;
+}
+
+// condutorAtivoPorVeiculo (opcional, CMD003 retificação): mapa {veiculoId:
+// motoristaId} da sessão de condução ATIVA agora (ver window.Sessoes em
+// db.js), pré-calculado pelo chamador porque montarLinhasFrota é síncrona e
+// Sessoes.* é assíncrona (lê DB). Sem o mapa, cai no motoristaId titular do
+// veículo — mesmo comportamento de antes desta mudança.
+function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim, data, condutorAtivoPorVeiculo){
   const porVeiculoId = Object.fromEntries(filaDoDia.map(f=>[f.veiculoId,f]));
   const nowM = T.now();
   // CMD003 seção 01 — correção de "viagens antigas presas": esta função
@@ -372,7 +386,7 @@ function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim, data){
 
     return {
       veiculo: v, status, saida, previsaoChegada, decorridoAB,
-      motoristaNome: nameOf(pessoas, v.motoristaId),
+      motoristaNome: nameOf(pessoas, condutorAtivoPorVeiculo?.[v.id] || v.motoristaId),
       proprietarioNome: nameOf(pessoas, v.proprietarioId),
       sentido: COOP.ROTA,
       atualizadaEm: sim?.atualizadaEm || null,

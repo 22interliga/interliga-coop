@@ -225,7 +225,7 @@ async function initMapaTab(){
 async function renderFrota(posicoesSim){
   const date = T.today();
   const fila = await FILA.get(date);
-  const linhas = montarLinhasFrota(VEIC, fila, PES, posicoesSim || Simulador.cacheVisual);
+  const linhas = montarLinhasFrota(VEIC, fila, PES, posicoesSim || Simulador.cacheVisual, undefined, await condutoresAtivosMapa());
   $("#frotaKpis").innerHTML = frotaKpisHTML(linhas);
   $("#frotaLegenda").innerHTML = frotaLegendaHTML();
   $("#frotaTable").innerHTML = frotaTabelaHTML(linhas, $("#filtroStatus").value);

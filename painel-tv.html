@@ -84,7 +84,7 @@ async function bootTv(){
 
   async function renderTudo(posicoesSim){
     const fila = (await FILA.build(date, ROTA_PADRAO)).slice().sort((a,b)=>a.filaPosicao-b.filaPosicao);
-    const linhas = montarLinhasFrota(veic, fila, pes, posicoesSim || Simulador.cacheVisual);
+    const linhas = montarLinhasFrota(veic, fila, pes, posicoesSim || Simulador.cacheVisual, undefined, await condutoresAtivosMapa());
     $("#tvKpis").innerHTML = frotaKpisHTML(linhas).replace('class="frota-kpis"','class="tv-kpis" id="tvKpis"');
 
     const porVeiculo = Object.fromEntries(linhas.map(l=>[l.veiculo.id,l]));

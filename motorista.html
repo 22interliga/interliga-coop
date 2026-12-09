@@ -20,6 +20,8 @@
 
   <div class="banner">Este app ainda NÃO envia sua localização real pelo celular — a posição no mapa é simulada a partir do horário. Um serviço de localização real (referência: o serviço nativo Android da Interliga Mobilidade) ainda não foi integrado aqui.</div>
 
+  <div class="card mb" id="conducaoCard"></div>
+
   <div class="tabs" id="motTabs">
     <button class="active" data-tab="hoje">Hoje</button>
     <button data-tab="semana">Próximos dias</button>
@@ -58,13 +60,73 @@ boot("motorista.html", async ()=>{
     };
   });
 
+  // CMD003 retificação — "responsabilidade sobre motoristas": quem autoriza
+  // um motorista a conduzir um veículo é o proprietário (ou seu responsável
+  // designado), nunca fixo em v.motoristaId. MEUS_VEICULOS agora reflete as
+  // autorizações ativas (Condutores.podeConduzir), não mais um campo único.
   const veiculos = await DB.all("veiculos");
-  MEUS_VEICULOS = veiculos.filter(v => v.motoristaId === user.id).map(v=>v.id);
+  const autorizacoes = await Promise.all(veiculos.map(v=>Condutores.podeConduzir(v.id, user.id)));
+  MEUS_VEICULOS = veiculos.filter((v,i)=>autorizacoes[i]).map(v=>v.id);
 
+  await renderConducao();
   await renderHoje();
   await renderSemana();
   await renderPenalidades();
 });
+
+// "Assumir veículo" / "Trocar veículo" / "Encerrar turno" — equivalente web
+// das funções pedidas para o app Android (este projeto não tem app Android;
+// aqui a "sessão GPS" é simulada por window.Sessoes, ver db.js).
+async function renderConducao(){
+  const user = getUser();
+  const ativa = await Sessoes.ativaDoMotorista(user.id);
+  const autorizados = (await DB.all("veiculos")).filter(v => MEUS_VEICULOS.includes(v.id));
+  const opts = autorizados.map(v=>`<option value="${v.id}" ${ativa?.veiculoId===v.id?"selected":""}>${esc(v.prefixo)} — ${esc(v.placa)}</option>`).join("");
+
+  if(!autorizados.length){
+    $("#conducaoCard").innerHTML = `<div class="card-h"><h3>Condução agora</h3></div>
+      <div class="card-b table-empty">Nenhum veículo autorizado para você no momento. Fale com o proprietário responsável pelo veículo.</div>`;
+    return;
+  }
+
+  if(ativa){
+    const v = await DB.get("veiculos", ativa.veiculoId);
+    $("#conducaoCard").innerHTML = `
+      <div class="card-h"><h3>Condução agora</h3><span class="chip go"><i></i>Em turno</span></div>
+      <div class="card-b">
+        <div class="list-row"><span>Veículo em condução</span><b>${esc(v?.prefixo||"—")} — ${esc(v?.placa||"")}</b></div>
+        ${autorizados.length>1 ? `<div class="field mt"><label>Trocar para outro veículo autorizado</label>
+          <select class="input" id="selTroca">${opts}</select></div>` : ""}
+        <div class="btn-row mt">
+          ${autorizados.length>1 ? `<button class="btn" id="btnTrocar">Trocar veículo</button>` : ""}
+          <button class="btn ghost" id="btnEncerrar">Encerrar turno</button>
+        </div>
+      </div>`;
+    $("#btnTrocar")?.addEventListener("click", async () => {
+      const alvo = $("#selTroca").value;
+      if(alvo===ativa.veiculoId){ toast("Já está conduzindo este veículo"); return; }
+      try{ await Sessoes.trocar(alvo, user.id); toast("Veículo trocado"); await renderConducao(); await renderHoje(); }
+      catch(e){ toast(e.message,"stop"); }
+    });
+    $("#btnEncerrar").onclick = async () => {
+      await Sessoes.encerrar(ativa.veiculoId, user.id);
+      toast("Turno encerrado");
+      await renderConducao(); await renderHoje();
+    };
+  } else {
+    $("#conducaoCard").innerHTML = `
+      <div class="card-h"><h3>Condução agora</h3><span class="chip warn"><i></i>Fora de turno</span></div>
+      <div class="card-b">
+        <div class="hint">Você ainda não assumiu nenhum veículo hoje.</div>
+        <div class="field mt"><label>Veículo autorizado</label><select class="input" id="selAssumir">${opts}</select></div>
+        <button class="btn primary mt" id="btnAssumir">Assumir veículo</button>
+      </div>`;
+    $("#btnAssumir").onclick = async () => {
+      try{ await Sessoes.assumir($("#selAssumir").value, user.id); toast("Veículo assumido"); await renderConducao(); await renderHoje(); }
+      catch(e){ toast(e.message,"stop"); }
+    };
+  }
+}
 
 async function renderHoje(){
   const today = T.today();

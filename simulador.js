@@ -172,8 +172,20 @@
       await aparar("telemetria_" + dateStr);
 
       if(pos.atrasoMin > 0){
+        // CMD002 seção 04: trecho A→B é penalizável; B→C é só fiscalizado.
+        // Descobrimos o trecho pelo índice da parada seguinte em relação ao
+        // ponto B configurado (COOP.PONTO_B_INDEX).
+        const idxProxima = coords.findIndex(p => p.id === pos.paradaAtualId);
+        const trecho = idxProxima >= 0 && idxProxima <= (COOP.PONTO_B_INDEX ?? 2) ? "A-B" : "B-C";
+
+        // CMD002 seção 04: falha de sinal/GPS deve gerar revisão, não
+        // penalidade automática direta. Nesta demonstração (sempre simulada,
+        // nunca GPS real) isso é simulado deterministicamente em alguns
+        // veículos marcados com demoSemSinal — nunca confundir com GPS real.
+        const sinal = v.demoSemSinal ? "sem-sinal" : "atualizada";
+
         await Penalidades.aplicarSeNecessario({
-          dateStr, veiculoId: v.id, paradaId: pos.paradaAtualId, atrasoMin: pos.atrasoMin,
+          dateStr, veiculoId: v.id, paradaId: pos.paradaAtualId, atrasoMin: pos.atrasoMin, trecho, sinal,
           motivo: `Atraso de ${Math.round(pos.atrasoMin)}min detectado via telemetria (simulada) na parada ${pos.paradaAtualId}`,
           origem: "telemetria-automatica",
         });

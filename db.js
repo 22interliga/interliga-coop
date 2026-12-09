@@ -67,11 +67,25 @@
   window.FILA = {
     colFila(dateStr){ return "fila_"+dateStr; },
 
-    // monta a fila do dia a partir das escalas dos veículos ativos
+    // monta a fila do dia a partir das escalas dos veículos ativos.
+    //
+    // CMD002 — correção global do risco documentado no CMD001-B: toda tela
+    // chamava build() direto, achando que só criava a fila se ela não
+    // existisse — mas build() sempre SOBRESCREVIA tudo, apagando check-ins
+    // reais (.real), posição na fila já penalizada (filaPosicao) e status
+    // (ex.: "finalizado") sempre que alguém reabria a aba ou clicava
+    // "Carregar"/"Iniciar simulação". Agora build() é IDEMPOTENTE: se já
+    // existe fila para o dia, funde o que tem por veiculoId — preserva
+    // real/registros/status/filaPosicao/supervisorId de quem já estava lá, e
+    // só adiciona posição nova (no fim da fila) para veículo que entrou na
+    // escala depois. Viagem já "finalizado" nunca é tocada. Isso permite que
+    // qualquer tela continue chamando FILA.build(...) como sempre chamou,
+    // sem precisar saber se a fila já existe — centralizando a geração,
+    // leitura e atualização num único ponto (CMD002, seção 03).
+    //
     // baseMinOverride (opcional, CMD001-B): minuto-do-dia da 1ª saída, só pra
     // quem quiser ancorar a demonstração de telemetria no horário atual em vez
-    // do horário real de operação (C.PRIMEIRA_SAIDA) — nunca usado pelas telas
-    // existentes, que continuam com o comportamento de sempre.
+    // do horário real de operação (C.PRIMEIRA_SAIDA).
     async build(dateStr, rotaId, baseMinOverride){
       const wd = T.weekday(dateStr);
       const veic = await DB.all("veiculos");
@@ -83,30 +97,49 @@
         .filter(v => v.situacao==="Ativo" && (v.escalaDias||[]).includes(wd))
         .sort((a,b)=> (a.ordemBase||0)-(b.ordemBase||0));
 
+      const existente = await this.get(dateStr);
+      const porVeiculo = Object.fromEntries(existente.map(f=>[f.veiculoId,f]));
+      let proximaPosicaoLivre = existente.length
+        ? Math.max(...existente.map(f=>f.filaPosicao||0)) + 1
+        : 1;
+
       const base = baseMinOverride ?? T.toMin(C.PRIMEIRA_SAIDA);
       const fila = eleg.map((v,i)=>{
-        // Cria entrada na fila com todas as paradas
-        const filaParadas = paradas.map((p,pi) => ({
-          parada: p.id,
-          nome: p.nome,
-          ordem: pi+1,
-          previsto: T.toHHMM(base + i*C.INTERVALO_MIN + pi*C.INTERVALO_PARADA_MIN),
-          real: "",
-          registros: [] // fiscalizações dessa parada
-        }));
+        const anterior = porVeiculo[v.id];
+        const filaParadas = paradas.map((p,pi) => {
+          const paradaAnterior = anterior?.paradas?.find(x=>x.parada===p.id);
+          return {
+            parada: p.id,
+            nome: p.nome,
+            ordem: pi+1,
+            previsto: T.toHHMM(base + i*C.INTERVALO_MIN + pi*C.INTERVALO_PARADA_MIN),
+            real: paradaAnterior?.real || "",
+            registros: paradaAnterior?.registros || [] // fiscalizações dessa parada
+          };
+        });
         return {
-          id: DB.uid(),
+          id: anterior?.id || DB.uid(),
           veiculoId: v.id,
-          filaPosicao: i+1,
+          filaPosicao: anterior?.filaPosicao ?? (proximaPosicaoLivre++),
           rotaId: rota.id,
           paradas: filaParadas,
-          status: "aguardando",
-          supervisorId: "",
-          ts: Date.now()
+          status: anterior?.status || "aguardando",
+          supervisorId: anterior?.supervisorId || "",
+          ts: anterior?.ts || Date.now()
         };
       });
       await DB.setAll(this.colFila(dateStr), fila);
       return fila;
+    },
+
+    // reconstrução EXPLÍCITA e destrutiva — apaga toda a fila do dia e
+    // monta do zero, ignorando o que existia (inclusive check-ins reais).
+    // Diferente de build(), que agora é seguro, isto é uma ação deliberada:
+    // só deve ser chamada a partir de um botão explícito ("Reconstruir fila
+    // do zero"), nunca automaticamente, e deve avisar o usuário antes.
+    async reconstruirDoZero(dateStr, rotaId, baseMinOverride){
+      await DB.setAll(this.colFila(dateStr), []);
+      return this.build(dateStr, rotaId, baseMinOverride);
     },
 
     async get(dateStr){ return DB.all(this.colFila(dateStr)); },
@@ -175,50 +208,111 @@
     ];
     await DB.setAll("rotas", rotas);
 
+    // CMD002 — demonstração comercial integrada (seção 09): cenário fictício
+    // com 30 veículos, motoristas, proprietários e fiscais, coerente em
+    // todos os painéis (mesma fonte de dados — DB/localStorage). Nomes e
+    // documentos são fictícios, gerados por padrão, nunca de pessoas reais.
+    const NOMES = ["João","Carlos","Marcos","Fábio","Roberto","Fernando","Antônio","Paulo","Ricardo","Eduardo",
+      "Luiz","André","Sérgio","Rafael","Bruno","Daniel","Gustavo","Felipe","Vinícius","Thiago",
+      "Mariana","Juliana","Patrícia","Camila","Fernanda","Aline","Simone","Rosana","Débora","Cristina"];
+    const SOBRENOMES = ["da Silva","Oliveira","Santos","Costa","Lima","Gomes","Pereira","Ferreira","Souza","Almeida",
+      "Carvalho","Barros","Teixeira","Nascimento","Araújo","Ribeiro","Cardoso","Rocha","Dias","Correia"];
+    function pessoaFicticia(i, prefixo){ return `${NOMES[i%NOMES.length]} ${SOBRENOMES[(i*7)%SOBRENOMES.length]}`; }
+    function docFicticio(i){ return `${String(100+i).padStart(3,"0")}.${String(200+i*3).padStart(3,"0")}.${String(300+i*7).padStart(3,"0")}-${String(i%90).padStart(2,"0")}`; }
+
     const pessoas = [
       // correção CMD001-B: o botão "Admin" do login existia, mas nenhuma
       // pessoa semente tinha tipo "Administrador" — dava sempre "Nenhuma
       // pessoa neste perfil" e travava o acesso ao painel administrativo.
       { id:"adm1", tipo:"Administrador", nome:"Juliana Rocha", telefone:"71987654320", doc:"012.345.678-99", situacao:"Ativo" },
-      { id:"mot1", tipo:"Motorista", nome:"João da Silva", telefone:"71987654321", doc:"123.456.789-00", situacao:"Ativo" },
-      { id:"mot2", tipo:"Motorista", nome:"Carlos Oliveira", telefone:"71987654322", doc:"234.567.890-11", situacao:"Ativo" },
       { id:"fis1", tipo:"Fiscal", nome:"Fábio Santos", telefone:"71987654323", doc:"345.678.901-22", situacao:"Ativo" },
       { id:"fis2", tipo:"Fiscal", nome:"Marcos Costa", telefone:"71987654324", doc:"456.789.012-33", situacao:"Ativo" },
-      { id:"prop1", tipo:"Proprietário", nome:"Roberto Lima", telefone:"71987654325", doc:"567.890.123-44", situacao:"Ativo" },
-      { id:"prop2", tipo:"Proprietário", nome:"Fernando Gomes", telefone:"71987654326", doc:"678.901.234-55", situacao:"Ativo" },
+      { id:"fis3", tipo:"Fiscal", nome:"Letícia Barros", telefone:"71987654329", doc:"901.234.567-88", situacao:"Ativo" },
       { id:"sup1", tipo:"Supervisor", nome:"Antônio Pereira", telefone:"71987654327", doc:"789.012.345-66", situacao:"Ativo" },
-      { id:"pres1", tipo:"Presidente", nome:"Antônio Ferreira", telefone:"71987654328", doc:"890.123.456-77", situacao:"Ativo" }
+      { id:"pres1", tipo:"Presidente", nome:"Antônio Ferreira", telefone:"71987654328", doc:"890.123.456-77", situacao:"Ativo" },
     ];
+    // 30 motoristas + 10 proprietários (cada proprietário com ~3 veículos)
+    for(let i=1;i<=30;i++){
+      pessoas.push({ id:`mot${i}`, tipo:"Motorista", nome:pessoaFicticia(i), telefone:`7198765${String(4400+i).slice(-4)}`, doc:docFicticio(i), situacao:"Ativo" });
+    }
+    for(let i=1;i<=10;i++){
+      pessoas.push({ id:`prop${i}`, tipo:"Proprietário", nome:pessoaFicticia(i+15), telefone:`7198765${String(4500+i).slice(-4)}`, doc:docFicticio(i+30), situacao:"Ativo" });
+    }
     await DB.setAll("pessoas", pessoas);
 
-    const veiculos = [
-      { id:"v1", prefixo:"001", placa:"BA-0001", modelo:"Kombi", marca:"VW", ano:2015, capacidade:8, proprietarioId:"prop1", motoristaId:"mot1", cobradorId:"mot2", situacao:"Ativo", escalaDias:[1,2,3,4,5], documentacao:"OK", ordemBase:1 },
-      { id:"v2", prefixo:"002", placa:"BA-0002", modelo:"Kombi", marca:"VW", ano:2016, capacidade:8, proprietarioId:"prop2", motoristaId:"mot2", cobradorId:"mot1", situacao:"Ativo", escalaDias:[1,2,3,4,5], documentacao:"OK", ordemBase:2 },
-      { id:"v3", prefixo:"003", placa:"BA-0003", modelo:"Kombi", marca:"VW", ano:2017, capacidade:8, proprietarioId:"prop1", motoristaId:"", cobradorId:"", situacao:"Ativo", escalaDias:[1,2,3,4,5], documentacao:"OK", ordemBase:3 }
-    ];
+    // 30 veículos: dias de escala variados (alguns todo dia útil, alguns
+    // também aos sábados) para a demo mostrar frota parcialmente ativa.
+    const veiculos = [];
+    for(let i=1;i<=30;i++){
+      const propIdx = ((i-1)%10)+1;
+      const motIdx = i;
+      const cobradorIdx = (i%30)+1; // cobrador = outro motorista cadastrado, cobrindo o turno
+      const escalaDias = (i%6===0) ? [1,2,3,4,5,6] : [1,2,3,4,5];
+      veiculos.push({
+        id:`v${i}`, prefixo:String(i).padStart(3,"0"), placa:`BA-${String(1000+i)}`,
+        modelo:"Kombi", marca:"VW", ano:2012+(i%10), capacidade:8,
+        proprietarioId:`prop${propIdx}`, motoristaId:`mot${motIdx}`, cobradorId:`mot${cobradorIdx}`,
+        situacao: i===30 ? "Manutenção" : i===29 ? "Suspenso" : "Ativo",
+        escalaDias, documentacao: i%11===0 ? "Vencida" : "OK", ordemBase:i,
+        // CMD002 seção 04: alguns veículos simulam intermitência de sinal,
+        // pra demonstrar que falha de GPS gera revisão, não penalidade
+        // automática direta (nunca GPS real — só rótulo da demonstração).
+        demoSemSinal: (i%10===7),
+      });
+    }
     await DB.setAll("veiculos", veiculos);
 
-    const cobrancas = [
-      { id:"cob1", cooperadoId:"prop1", tipo:"Mensalidade", valor:800, referencia:"Jan/2026", vencimento:"2026-01-15", situacao:"Quitado", pagoEm:"2026-01-10", ts:Date.now() }
-    ];
+    // Cobranças e financeiro: mensalidades de vários proprietários, parte
+    // quitada e parte em aberto/atrasada — pra Financeiro não ficar vazio.
+    const cobrancas = [];
+    const financeiro = [];
+    const hoje = new Date();
+    for(let i=1;i<=10;i++){
+      const quitado = i%3!==0;
+      const venc = new Date(hoje.getFullYear(), hoje.getMonth(), 15).toISOString().slice(0,10);
+      cobrancas.push({ id:`cob${i}`, cooperadoId:`prop${i}`, tipo:"Mensalidade", valor:800,
+        referencia:`${hoje.getMonth()+1}/${hoje.getFullYear()}`, vencimento:venc,
+        situacao: quitado?"Quitado":"Em aberto", pagoEm: quitado? venc : "", ts:Date.now()-i*86400000 });
+      if(quitado){
+        financeiro.push({ id:`fin${i}`, tipo:"Mensalidade", valor:800, descricao:`Cota proprietário ${i}`,
+          data:venc, ts:Date.now()-i*86400000 });
+      }
+    }
+    // taxas semanais fictícias de operação (saída/caixa da cooperativa)
+    for(let w=1;w<=4;w++){
+      financeiro.push({ id:`fin_taxa${w}`, tipo:"Taxa semanal", valor:150, descricao:"Taxa semanal de operação (rateada)",
+        data: new Date(hoje.getFullYear(), hoje.getMonth(), w*7).toISOString().slice(0,10), ts:Date.now()-w*7*86400000 });
+    }
+    financeiro.push({ id:"fin_desp1", tipo:"Despesa", valor:-420, descricao:"Manutenção preventiva — frota", data:new Date(hoje.getFullYear(),hoje.getMonth(),5).toISOString().slice(0,10), ts:Date.now() });
     await DB.setAll("cobrancas", cobrancas);
-
-    const financeiro = [
-      { id:"fin1", tipo:"Mensalidade", valor:800, descricao:"Cota proprietário Jan", data:"2026-01-10", ts:Date.now() }
-    ];
     await DB.setAll("financeiro", financeiro);
 
     const penalidades = [];
     const substituicoes = [];
     const fiscalizacoes = [];
     const auditlog = [];
+    const contestacoes = [];   // CMD002: contestação de penalidade (justificativa + evidência)
+    const revisoes = [];       // CMD002: fila de revisão (GPS/sinal insuficiente -> não penaliza direto)
 
     await DB.setAll("penalidades", penalidades);
     await DB.setAll("substituicoes", substituicoes);
     await DB.setAll("fiscalizacoes", fiscalizacoes);
     await DB.setAll("auditlog", auditlog);
+    await DB.setAll("contestacoes", contestacoes);
+    await DB.setAll("revisoes", revisoes);
 
     localStorage.setItem(flag,"1");
+  };
+
+  // CMD002 — demonstração: reinicia por completo os dados desta cooperativa
+  // (todas as coleções sob o prefixo COOP.COL) e regenera o cenário de 30
+  // veículos acima. Nunca afeta outro prefixo (outra cooperativa/COOP.COL).
+  window.reiniciarDemonstracao = async function(){
+    const prefixo = C.COL;
+    Object.keys(localStorage)
+      .filter(k => k.startsWith(prefixo))
+      .forEach(k => localStorage.removeItem(k));
+    await window.seedIfEmpty();
   };
 
 })();

@@ -105,6 +105,7 @@
   </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
 <script src="config.js"></script>
 <script src="db.js"></script>
 <script src="app.js"></script>
@@ -217,11 +218,21 @@ async function refresh(){
         <h4>${esc(v.prefixo)} · ${esc(v.modelo)}</h4>
         <p>${esc(mot)} · ${primeiraParada?.previsto || "—"}</p>
       </div>
-      <div>${statusChip}</div>
+      <div><button class="btn ghost sm" onclick="event.stopPropagation();mostrarLinkViagem('${f.veiculoId}')">${icon("qrcode")}Link</button>${statusChip}</div>
     </div>`;
   });
 
   $("#filaList").innerHTML = html;
+}
+
+async function mostrarLinkViagem(veiculoId){
+  const url = `${location.origin}${location.pathname.replace("fiscal.html","viagem.html")}?data=${DATE}&v=${veiculoId}`;
+  const win = window.open("", "_blank", "width=340,height=440");
+  if(!win) return toast("Permita pop-ups para ver o link/QR","stop");
+  win.document.write(`<title>Link da viagem</title><body style="font-family:sans-serif;padding:16px;text-align:center">
+    <p style="font-size:13px;word-break:break-all">${esc(url)}</p><canvas id="qr"></canvas></body>`);
+  win.document.close();
+  QRCode.toCanvas(win.document.getElementById("qr"), url, { width:260 });
 }
 
 function openParadaModal(veicId, paradaIdx, titulo){

@@ -5,309 +5,139 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101826">
 <link rel="manifest" href="manifest.json">
-<title>Painel Administrativo</title>
+<title>Painel Administrativo · Interliga Coop</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<style>
-  .admin-header{ background:linear-gradient(135deg, #2a3f86 0%, #1a2547 100%);color:#fff;padding:24px }
-  .admin-header h1{ margin:0;font-size:24px }
-  .admin-header .subtitle{ font-size:13px;color:#b0c4f0;margin-top:4px }
-  .admin-layout{ display:grid;grid-template-columns:220px 1fr;gap:0 }
-  .sidebar{ background:#f4f5f7;border-right:1px solid var(--hair);min-height:calc(100vh - 80px);overflow-y:auto }
-  .sidebar-item{
-    padding:16px 20px;border-left:3px solid transparent;cursor:pointer;font-weight:600;
-    color:#6b7683;font-size:14px;transition:.2s
-  }
-  .sidebar-item:hover{ background:#e8eef4;color:var(--text) }
-  .sidebar-item.active{ background:#e8f0ff;border-left-color:#2a3f86;color:#2a3f86 }
-  .main-content{ padding:32px }
-  .dashboard-grid{ display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:16px;margin-bottom:32px }
-  .kpi-card{ background:#fff;border-radius:12px;padding:20px;border:1px solid var(--hair);text-align:center }
-  .kpi-card .number{ font-size:36px;font-weight:900;color:#2a3f86;display:block }
-  .kpi-card .label{ font-size:13px;color:#6b7683;margin-top:8px;text-transform:uppercase;letter-spacing:.5px }
-  .panel{ display:none }
-  .panel.active{ display:block }
-  .form-group{ margin-bottom:20px }
-  .form-group label{ display:block;font-weight:700;font-size:14px;margin-bottom:8px;color:var(--text) }
-  .form-group input, .form-group select{ width:100%;padding:10px 12px;border:1px solid var(--hair);border-radius:8px;font-size:14px }
-  .form-row{ display:grid;grid-template-columns:1fr 1fr;gap:16px }
-  .table-responsive{ overflow-x:auto;border-radius:8px;border:1px solid var(--hair) }
-  .table{ width:100%;border-collapse:collapse;font-size:13px }
-  .table th{ background:#f4f5f7;padding:12px;text-align:left;font-weight:700;border-bottom:1px solid var(--hair) }
-  .table td{ padding:12px;border-bottom:1px solid var(--hair) }
-  .table tbody tr:hover{ background:#f9fafb }
-  .audit-entry{ background:#f9fafb;border-radius:8px;padding:16px;margin-bottom:12px;font-size:13px;border-left:3px solid var(--hair) }
-  .audit-time{ color:#6b7683;font-weight:600 }
-  .audit-action{ color:#2a3f86;font-weight:700;margin:4px 0 }
-  @media(max-width:768px){
-    .admin-layout{ grid-template-columns:1fr }
-    .sidebar{ display:none }
-    .main-content{ padding:16px }
-  }
-</style>
 </head>
 <body>
-<div class="admin-header">
-  <h1>🔐 Painel Administrativo</h1>
-  <div class="subtitle">Cooperativa de Transporte Alternativo</div>
-  <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
-    <div style="font-size:13px;color:#b0c4f0">Logado como: <strong id="userNameTop" style="color:#fff"></strong></div>
-    <button class="btn ghost" id="logoutBtn" style="color:#b0c4f0;border-color:#b0c4f0;padding:6px 12px;font-size:12px">Sair</button>
-  </div>
-</div>
-
-<div class="admin-layout">
-  <div class="sidebar">
-    <div class="sidebar-item active" data-tab="dashboard">📊 Dashboard</div>
-    <div class="sidebar-item" data-tab="mapa">🗺️ Mapa em Tempo Real</div>
-    <div class="sidebar-item" data-tab="cadastros">📋 Cadastros</div>
-    <div class="sidebar-item" data-tab="escalas">📅 Escalas</div>
-    <div class="sidebar-item" data-tab="operacao">🎯 Operação do Dia</div>
-    <div class="sidebar-item" data-tab="financeiro">💰 Financeiro</div>
-    <div class="sidebar-item" data-tab="auditoria">🔍 Auditoria</div>
-    <div class="sidebar-item" data-tab="config">⚙️ Configurações</div>
-    <div style="padding:16px 20px 6px;font-size:11px;font-weight:700;color:#98a2b2;text-transform:uppercase;letter-spacing:.6px">Outros painéis</div>
-    <a class="sidebar-link" style="display:block;padding:14px 20px;font-weight:600;font-size:14px;color:#6b7683;text-decoration:none" href="presidente.html">👔 Painel Presidencial</a>
-    <a class="sidebar-link" style="display:block;padding:14px 20px;font-weight:600;font-size:14px;color:#6b7683;text-decoration:none" href="painel-tv.html" target="_blank">📺 Painel de TV</a>
-    <a class="sidebar-link" style="display:block;padding:14px 20px;font-weight:600;font-size:14px;color:#6b7683;text-decoration:none" href="simulacao-comercial.html">📈 Simulação Comercial</a>
+<div class="wrap">
+  <div class="page-head">
+    <div><div class="eyebrow">Gestão completa</div><h1>Painel Administrativo</h1></div>
   </div>
 
-  <div class="main-content">
-
-    <!-- DASHBOARD -->
-    <div class="panel active" id="dashboard">
-      <h2>Dashboard Executivo</h2>
-      <div class="dashboard-grid">
-        <div class="kpi-card"><span class="number" id="kpiVeiculos">0</span><span class="label">Veículos</span></div>
-        <div class="kpi-card"><span class="number" id="kpiMotoristas">0</span><span class="label">Motoristas</span></div>
-        <div class="kpi-card"><span class="number" id="kpiProprietarios">0</span><span class="label">Proprietários</span></div>
-        <div class="kpi-card"><span class="number" id="kpiFiscais">0</span><span class="label">Fiscais</span></div>
-      </div>
-
-      <h3 style="margin-top:32px">Atividade Recente</h3>
-      <div id="recentActivity" style="max-height:400px;overflow-y:auto"></div>
-    </div>
-
-    <!-- MAPA EM TEMPO REAL -->
-    <div class="panel" id="mapa">
-      <h2>Mapa Operacional em Tempo Real</h2>
-      <div class="banner">⚠️ Posição <b>simulada</b> a partir da escala do dia — não é rastreamento GPS real. Serve para demonstrar o painel antes de haver app de motorista enviando localização real.</div>
-      <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
-        <button class="btn primary" id="simStartBtn">▶️ Iniciar simulação do dia</button>
-        <button class="btn ghost" id="simStopBtn" style="display:none">⏸️ Parar simulação</button>
-        <span class="route-chip" id="simStatus" style="background:#eef0f4;color:#5b6673;border-color:#e4e7ec">Parada</span>
-      </div>
-      <div id="mapaContainer" style="height:460px;border-radius:12px;overflow:hidden;border:1px solid var(--hair)"></div>
-      <h3 style="margin-top:24px">Frota — acompanhamento individual</h3>
-      <div id="frotaList" class="table-responsive"></div>
-    </div>
-
-    <!-- CADASTROS -->
-    <div class="panel" id="cadastros">
-      <h2>Cadastros</h2>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:24px">
-        
-        <!-- Veículos -->
-        <div>
-          <h3>Veículos</h3>
-          <button class="btn primary" id="addVeiculoBtn">+ Novo Veículo</button>
-          <div id="veiculosList" style="margin-top:16px"></div>
-          <div id="veiculoModal" class="modal" style="display:none">
-            <div class="modal-content">
-              <div class="modal-header">
-                <h3 id="veiculoModalTitle">Novo Veículo</h3>
-                <button class="close-modal">&times;</button>
-              </div>
-              <form id="veiculoForm">
-                <div class="form-group">
-                  <label>Prefixo</label>
-                  <input type="text" name="prefixo" placeholder="v1, v2...">
-                </div>
-                <div class="form-row">
-                  <div class="form-group">
-                    <label>Placa</label>
-                    <input type="text" name="placa" placeholder="ABC-1234">
-                  </div>
-                  <div class="form-group">
-                    <label>Modelo</label>
-                    <input type="text" name="modelo">
-                  </div>
-                </div>
-                <div class="form-row">
-                  <div class="form-group">
-                    <label>Marca</label>
-                    <input type="text" name="marca">
-                  </div>
-                  <div class="form-group">
-                    <label>Ano</label>
-                    <input type="number" name="ano">
-                  </div>
-                </div>
-                <div class="form-group">
-                  <label>Capacidade de Passageiros</label>
-                  <input type="number" name="capacidade">
-                </div>
-                <div class="form-row">
-                  <div class="form-group">
-                    <label>Proprietário</label>
-                    <select name="proprietarioId"></select>
-                  </div>
-                  <div class="form-group">
-                    <label>Motorista</label>
-                    <select name="motoristaId"></select>
-                  </div>
-                </div>
-                <div class="form-row">
-                  <div class="form-group">
-                    <label>Cobrador</label>
-                    <select name="cobradorId"></select>
-                  </div>
-                  <div class="form-group">
-                    <label>Documentação</label>
-                    <select name="documentacao">
-                      <option value="OK">OK</option>
-                      <option value="Vencida">Vencida</option>
-                      <option value="Em regularização">Em regularização</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="form-row" style="gap:8px;margin-top:16px">
-                  <button type="submit" class="btn primary">Salvar</button>
-                  <button type="button" class="btn ghost" id="cancelVeiculoBtn">Cancelar</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-
-        <!-- Pessoas -->
-        <div>
-          <h3>Pessoas (Motoristas, Fiscais, etc)</h3>
-          <button class="btn primary" id="addPessoaBtn">+ Nova Pessoa</button>
-          <div id="pessoasList" style="margin-top:16px"></div>
-          <div id="pessoaModal" class="modal" style="display:none">
-            <div class="modal-content">
-              <div class="modal-header">
-                <h3>Nova Pessoa</h3>
-                <button class="close-modal">&times;</button>
-              </div>
-              <form id="pessoaForm">
-                <div class="form-group">
-                  <label>Nome</label>
-                  <input type="text" name="nome" required>
-                </div>
-                <div class="form-group">
-                  <label>Tipo</label>
-                  <select name="tipo" required>
-                    <option value="">Escolha...</option>
-                    <option value="Motorista">Motorista</option>
-                    <option value="Fiscal">Fiscal</option>
-                    <option value="Proprietário">Proprietário</option>
-                    <option value="Supervisor">Supervisor</option>
-                    <option value="Administrador">Administrador</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label>Telefone</label>
-                  <input type="tel" name="telefone" placeholder="(71) 9xxxx-xxxx">
-                </div>
-                <div class="form-group">
-                  <label>CPF/CNPJ</label>
-                  <input type="text" name="doc" placeholder="xxx.xxx.xxx-xx">
-                </div>
-                <div class="form-row" style="gap:8px;margin-top:16px">
-                  <button type="submit" class="btn primary">Salvar</button>
-                  <button type="button" class="btn ghost" id="cancelPessoaBtn">Cancelar</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ESCALAS -->
-    <div class="panel" id="escalas">
-      <h2>Gestão de Escalas</h2>
-      <p style="color:#6b7683;font-size:14px">Defina as escalas semanais, diárias e por veículo/rota.</p>
-      <div style="margin-top:20px;padding:20px;background:#f0f4ff;border-radius:8px;text-align:center;color:#6b7683">
-        📅 <strong>Escalas</strong> em desenvolvimento. Permite definir motoristas e cobradores por dia/veículo.
-      </div>
-    </div>
-
-    <!-- OPERAÇÃO DO DIA -->
-    <div class="panel" id="operacao">
-      <h2>Operação do Dia</h2>
-      <div style="margin-bottom:20px">
-        <label style="font-weight:700;display:block;margin-bottom:8px">Data:</label>
-        <input type="date" id="opDate" style="padding:10px 12px;border:1px solid var(--hair);border-radius:8px;width:100%;max-width:200px">
-      </div>
-      <button class="btn primary" id="loadOpBtn">Carregar Fila do Dia</button>
-      <div id="filaDisplay" style="margin-top:20px"></div>
-    </div>
-
-    <!-- FINANCEIRO -->
-    <div class="panel" id="financeiro">
-      <h2>Financeiro</h2>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:24px">
-        <div>
-          <h3>Cobrança de Mensalidades</h3>
-          <div id="cobrancasList" style="max-height:400px;overflow-y:auto"></div>
-        </div>
-        <div>
-          <h3>Movimentação Financeira</h3>
-          <div id="movFinanceiraList" style="max-height:400px;overflow-y:auto"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- AUDITORIA -->
-    <div class="panel" id="auditoria">
-      <h2>Log de Auditoria</h2>
-      <div style="margin-bottom:16px">
-        <input type="search" id="auditSearch" placeholder="Filtrar por ação, usuário..." style="width:100%;max-width:300px;padding:10px 12px;border:1px solid var(--hair);border-radius:8px">
-      </div>
-      <div id="auditLog" style="max-height:600px;overflow-y:auto"></div>
-    </div>
-
-    <!-- CONFIGURAÇÕES -->
-    <div class="panel" id="config">
-      <h2>Configurações do Sistema</h2>
-      <form id="configForm" style="max-width:600px">
-        <div class="form-group">
-          <label>Intervalo Mínimo entre Saídas (minutos)</label>
-          <input type="number" id="cfgIntervalo" value="10">
-        </div>
-        <div class="form-group">
-          <label>Primeira Saída do Dia</label>
-          <input type="time" id="cfgPrimeiraSaida" value="05:00">
-        </div>
-        <div class="form-group">
-          <label>Tolerância de Atraso (minutos)</label>
-          <input type="number" id="cfgTolerancia" value="3">
-        </div>
-        <div class="form-group">
-          <label>Intervalo Mínimo entre Paradas (minutos)</label>
-          <input type="number" id="cfgIntervaloParada" value="15">
-        </div>
-        <h3 style="margin-top:8px">Penalidades por Atraso (CMD001-B)</h3>
-        <p class="hint" style="margin-bottom:16px">A cada minuto de atraso acima da tolerância, o veículo desce posições na fila de saída — detectado pelo fiscal ou automaticamente pela telemetria simulada.</p>
-        <div class="form-row">
-          <div class="form-group">
-            <label>Posições por minuto de atraso</label>
-            <input type="number" id="cfgPenalidadePorMin" value="1" min="0" step="1">
-          </div>
-          <div class="form-group">
-            <label>Máximo de posições por ocorrência</label>
-            <input type="number" id="cfgPenalidadeMaxPos" value="9" min="1" max="9">
-          </div>
-        </div>
-        <button type="submit" class="btn primary">Salvar Configurações</button>
-      </form>
-    </div>
-
+  <div class="tabs" id="admTabs">
+    <button class="active" data-tab="dashboard">Dashboard</button>
+    <button data-tab="mapa">Central de controle</button>
+    <button data-tab="cadastros">Cadastros</button>
+    <button data-tab="financeiro">Financeiro</button>
+    <button data-tab="auditoria">Auditoria</button>
+    <button data-tab="config">Configurações</button>
   </div>
+
+  <!-- DASHBOARD -->
+  <div class="panel active" id="dashboard">
+    <div class="grid g-4 mb">
+      <div class="card stat accent"><div class="k">Veículos</div><div class="v" id="kpiVeiculos">0</div></div>
+      <div class="card stat accent"><div class="k">Motoristas</div><div class="v" id="kpiMotoristas">0</div></div>
+      <div class="card stat accent"><div class="k">Proprietários</div><div class="v" id="kpiProprietarios">0</div></div>
+      <div class="card stat accent"><div class="k">Fiscais</div><div class="v" id="kpiFiscais">0</div></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>Atalhos</h3></div>
+      <div class="card-b btn-row">
+        <a class="btn ghost" href="presidente.html">Painel Presidencial</a>
+        <a class="btn ghost" href="painel-tv.html" target="_blank">Painel de TV</a>
+        <a class="btn ghost" href="simulacao-comercial.html">Simulação Comercial</a>
+        <button class="btn danger" id="resetDemoBtn">Reiniciar dados da demonstração</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTRAL DE CONTROLE -->
+  <div class="panel" id="mapa">
+    <div class="banner">Posição <b>simulada</b> a partir da escala do dia — não é rastreamento GPS real. Serve para demonstrar o painel antes de haver app de motorista enviando localização real.</div>
+    <div class="card mb">
+      <div class="card-h"><h3>Mapa operacional em tempo real</h3>
+        <div class="btn-row">
+          <button class="btn sm" id="simStartBtn">Iniciar simulação do dia</button>
+          <button class="btn ghost sm" id="simStopBtn" style="display:none">Parar simulação</button>
+          <button class="btn ghost sm" id="fsBtn">Tela cheia</button>
+        </div>
+      </div>
+      <div class="card-b"><div id="mapaContainer" style="height:460px;border-radius:12px;overflow:hidden"></div></div>
+    </div>
+    <div id="frotaKpis"></div>
+    <div class="card">
+      <div class="card-h"><h3>Frota — acompanhamento individual</h3>
+        <select id="filtroStatus" class="input" style="width:auto;font-size:12px;padding:6px 10px">
+          <option value="todos">Todos os status</option>
+        </select>
+      </div>
+      <div class="card-b" id="frotaLegenda"></div>
+      <div class="card-b" id="frotaTable" style="padding-top:0"></div>
+    </div>
+  </div>
+
+  <!-- CADASTROS -->
+  <div class="panel" id="cadastros">
+    <div class="card mb">
+      <div class="card-h"><h3>Veículos e pessoas</h3></div>
+      <div class="card-b">
+        <p class="hint">Cadastro completo (busca, filtros, vínculos, documentação, rotas) está na tela <a href="cadastros.html">Cadastros</a>. Abaixo, um resumo rápido.</p>
+      </div>
+    </div>
+    <div class="grid g-2">
+      <div class="card"><div class="card-h"><h3>Veículos</h3></div><div class="card-b" id="veiculosList" style="max-height:360px;overflow-y:auto"></div></div>
+      <div class="card"><div class="card-h"><h3>Pessoas</h3></div><div class="card-b" id="pessoasList" style="max-height:360px;overflow-y:auto"></div></div>
+    </div>
+  </div>
+
+  <!-- FINANCEIRO -->
+  <div class="panel" id="financeiro">
+    <div class="card mb"><div class="card-b hint">Visão completa (fluxo de caixa, inadimplência, relatórios) está em <a href="financeiro.html">Financeiro</a> e <a href="cobrancas.html">Cobranças</a>.</div></div>
+    <div class="grid g-2">
+      <div class="card"><div class="card-h"><h3>Cobranças recentes</h3></div><div class="card-b" id="cobrancasList" style="max-height:360px;overflow-y:auto"></div></div>
+      <div class="card"><div class="card-h"><h3>Movimentação recente</h3></div><div class="card-b" id="movFinanceiraList" style="max-height:360px;overflow-y:auto"></div></div>
+    </div>
+  </div>
+
+  <!-- AUDITORIA -->
+  <div class="panel" id="auditoria">
+    <div class="card">
+      <div class="card-h"><h3>Log de auditoria</h3></div>
+      <div class="card-b">
+        <input type="search" id="auditSearch" class="input" placeholder="Filtrar por ação, usuário..." style="max-width:320px;margin-bottom:16px">
+        <div id="auditLog" style="max-height:600px;overflow-y:auto"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIGURAÇÕES -->
+  <div class="panel" id="config">
+    <div class="card">
+      <div class="card-h"><h3>Operação</h3></div>
+      <div class="card-b">
+        <form id="configForm" class="form-grid" style="max-width:720px">
+          <div class="field"><label>Intervalo mínimo entre saídas (min)</label><input type="number" id="cfgIntervalo" class="input"></div>
+          <div class="field"><label>Primeira saída do dia</label><input type="time" id="cfgPrimeiraSaida" class="input"></div>
+          <div class="field"><label>Tolerância de atraso (min)</label><input type="number" id="cfgTolerancia" class="input"></div>
+          <div class="field"><label>Intervalo entre paradas (min)</label><input type="number" id="cfgIntervaloParada" class="input"></div>
+
+          <div class="field" style="grid-column:1/-1"><hr style="border:none;border-top:1px solid var(--hair)"></div>
+          <div class="field" style="grid-column:1/-1"><b>Fiscalização inteligente (pontos A–B–C)</b></div>
+          <div class="field"><label>Tempo de referência A→B (min)</label><input type="number" id="cfgTempoAB" class="input"></div>
+          <div class="field"><label>Fiscal presencial — início</label><input type="time" id="cfgFiscalInicio" class="input"></div>
+          <div class="field"><label>Fiscal presencial — fim</label><input type="time" id="cfgFiscalFim" class="input"></div>
+
+          <div class="field" style="grid-column:1/-1"><hr style="border:none;border-top:1px solid var(--hair)"></div>
+          <div class="field" style="grid-column:1/-1"><b>Penalidades por atraso</b> <span class="hint">— regras sujeitas à aprovação do presidente</span></div>
+          <div class="field"><label>Posições por minuto de atraso</label><input type="number" id="cfgPenalidadePorMin" class="input" min="0" step="1"></div>
+          <div class="field"><label>Minutos fracionados</label>
+            <select id="cfgArredondamento" class="input">
+              <option value="floor">Conta só minuto cheio (floor)</option>
+              <option value="ceil">Já penaliza minuto em curso (ceil)</option>
+              <option value="round">Arredonda mais próximo (round)</option>
+            </select>
+          </div>
+          <div class="field" style="grid-column:1/-1"><span class="hint">Teto de posições: sempre o tamanho real da fila do dia menos 1 (nunca um número fixo) — não configurável, é consequência da fila.</span></div>
+
+          <div class="field" style="grid-column:1/-1"><button type="submit" class="btn primary">Salvar configurações</button></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <script src="config.js"></script>
@@ -315,196 +145,136 @@
 <script src="app.js"></script>
 <script src="telemetria.js"></script>
 <script src="penalidades.js"></script>
+<script src="modalidade.js"></script>
 <script src="simulador.js"></script>
 <script src="mapa.js"></script>
 <script>
-requireLogin();
-const user = getUser();
-$("#userNameTop").textContent = user.nome;
+let mapaAdm=null, VEIC=[], PES=[];
 
-// Sidebar navigation
-$$(".sidebar .sidebar-item").forEach(item => {
-  item.onclick = () => {
-    $$(".sidebar .sidebar-item").forEach(x => x.classList.remove("active"));
-    item.classList.add("active");
-    const tab = item.dataset.tab;
-    $$(".panel").forEach(p => p.classList.remove("active"));
-    $(`#${tab}`).classList.add("active");
-    if(tab === "mapa") initMapaTab();
+boot("index.html", async ()=>{
+  $$("#admTabs button").forEach(tab=>{
+    tab.onclick = () => {
+      $$("#admTabs button").forEach(x=>x.classList.remove("active"));
+      tab.classList.add("active");
+      $$(".panel").forEach(p=>p.classList.remove("active"));
+      $("#"+tab.dataset.tab).classList.add("active");
+      if(tab.dataset.tab==="mapa") initMapaTab();
+    };
+  });
+
+  [VEIC, PES] = await Promise.all([DB.all("veiculos"), DB.all("pessoas")]);
+  $("#kpiVeiculos").textContent = VEIC.length;
+  $("#kpiMotoristas").textContent = PES.filter(p=>p.tipo==="Motorista").length;
+  $("#kpiProprietarios").textContent = PES.filter(p=>p.tipo==="Proprietário").length;
+  $("#kpiFiscais").textContent = PES.filter(p=>p.tipo==="Fiscal").length;
+
+  $("#veiculosList").innerHTML = VEIC.map(v=>`<div class="list-row"><span><b>${esc(v.prefixo)}</b> — ${esc(v.placa)} (${esc(v.modelo)})</span>${sitChip(v.situacao)}</div>`).join("");
+  $("#pessoasList").innerHTML = PES.map(p=>`<div class="list-row"><span><b>${esc(p.nome)}</b> <span class="muted">(${p.tipo})</span></span><span class="muted">${esc(p.telefone||"—")}</span></div>`).join("");
+
+  const [cobr, fin] = await Promise.all([DB.all("cobrancas"), DB.all("financeiro")]);
+  $("#cobrancasList").innerHTML = cobr.slice(-10).reverse().map(c=>`<div class="list-row"><span>${esc(nameOf(PES,c.cooperadoId))} — ${esc(c.tipo)}</span><b class="num">${money(c.valor)}</b></div>`).join("") || `<div class="table-empty">Sem cobranças.</div>`;
+  $("#movFinanceiraList").innerHTML = fin.slice(-10).reverse().map(f=>`<div class="list-row"><span>${esc(f.descricao)}</span><b class="num">${money(f.valor)}</b></div>`).join("") || `<div class="table-empty">Sem movimentação.</div>`;
+
+  const logs = await DB.all("auditlog");
+  renderAuditLog(logs.slice(-20).reverse());
+  $("#auditSearch").oninput = async () => {
+    const q = $("#auditSearch").value.toLowerCase();
+    const all = await DB.all("auditlog");
+    renderAuditLog(all.filter(l=>l.acao.toLowerCase().includes(q)||l.usuario.toLowerCase().includes(q)).slice(-30).reverse());
   };
+
+  Object.entries(STATUS_FROTA).forEach(([k,s])=>{ $("#filtroStatus").innerHTML += `<option value="${k}">${s.label}</option>`; });
+  $("#filtroStatus").onchange = () => renderFrota();
+
+  $("#fsBtn").onclick = () => {
+    const el = $("#mapa .card:first-of-type");
+    if(!document.fullscreenElement) el.requestFullscreen?.().catch(()=>toast("Tela cheia não suportada neste navegador","stop"));
+    else document.exitFullscreen();
+  };
+
+  $("#resetDemoBtn").onclick = async () => {
+    if(!confirm("Isto apaga TODOS os dados de demonstração desta cooperativa e recria o cenário de 30 veículos do zero. Continuar?")) return;
+    await reiniciarDemonstracao();
+    toast("Demonstração reiniciada"); location.reload();
+  };
+
+  await loadConfigForm();
+  $("#configForm").onsubmit = saveConfigForm;
 });
 
-// ===== MAPA EM TEMPO REAL =====
-let mapaLeaflet = null, simHandle = null, todasPessoas = [];
 async function initMapaTab(){
-  if(!mapaLeaflet){
+  if(!mapaAdm){
     const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
-    mapaLeaflet = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
-    todasPessoas = await DB.all("pessoas");
+    mapaAdm = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
   }
+  await renderFrota();
   $("#simStartBtn").onclick = async () => {
     const date = T.today();
     await FILA.build(date, ROTA_PADRAO);
-    simHandle = Simulador.start(date, posicoes => {
-      Mapa.atualizarFrota(mapaLeaflet, posicoes);
-      renderFrotaList(posicoes);
-    });
-    $("#simStartBtn").style.display = "none";
-    $("#simStopBtn").style.display = "inline-block";
-    $("#simStatus").textContent = "🟢 Simulando frota de hoje";
+    Simulador.start(date, async posicoes => { Mapa.atualizarFrota(mapaAdm, posicoes); await renderFrota(posicoes); });
+    $("#simStartBtn").style.display="none"; $("#simStopBtn").style.display="inline-block";
     logAuditAction("Simulação de telemetria iniciada", date);
   };
   $("#simStopBtn").onclick = () => {
     Simulador.stop();
-    $("#simStartBtn").style.display = "inline-block";
-    $("#simStopBtn").style.display = "none";
-    $("#simStatus").textContent = "Parada";
+    $("#simStartBtn").style.display="inline-block"; $("#simStopBtn").style.display="none";
     logAuditAction("Simulação de telemetria parada");
   };
 }
-function renderFrotaList(posicoes){
-  const veiculos = Object.values(posicoes).sort((a,b)=>(a.prefixo||"").localeCompare(b.prefixo||""));
-  $("#frotaList").innerHTML = `<table class="table"><thead><tr>
-    <th>Veículo</th><th>Status</th><th>Atraso</th><th>Velocidade</th><th>Última atualização</th>
-    </tr></thead><tbody>${veiculos.map(v => `<tr>
-      <td><b>${esc(v.prefixo||v.veiculoId)}</b></td>
-      <td>${v.status==="em-viagem"?'<span class="chip go"><i></i>Em viagem</span>':v.status==="aguardando"?'<span class="chip warn"><i></i>Aguardando</span>':'<span class="chip mut"><i></i>Finalizado</span>'}</td>
-      <td class="num">${v.atrasoMin>0?`<span style="color:#b52d2d;font-weight:700">${Math.round(v.atrasoMin)}min</span>`:"—"}</td>
-      <td class="num">${Math.round(v.velocidadeKmh||0)} km/h</td>
-      <td>${new Date(v.atualizadaEm).toLocaleTimeString("pt-BR")} · 📡 simulação</td>
-    </tr>`).join("") || `<tr><td colspan="5" class="table-empty">Clique em "Iniciar simulação" para ver a frota.</td></tr>`}</tbody></table>`;
+
+async function renderFrota(posicoesSim){
+  const date = T.today();
+  const fila = await FILA.get(date);
+  const linhas = montarLinhasFrota(VEIC, fila, PES, posicoesSim || Simulador.cacheVisual);
+  $("#frotaKpis").innerHTML = frotaKpisHTML(linhas);
+  $("#frotaLegenda").innerHTML = frotaLegendaHTML();
+  $("#frotaTable").innerHTML = frotaTabelaHTML(linhas, $("#filtroStatus").value);
+  $$("#frotaTable [data-veiculo]").forEach(tr=>{
+    tr.onclick = () => {
+      const sim = (posicoesSim||Simulador.cacheVisual)?.[tr.dataset.veiculo];
+      if(mapaAdm && sim) mapaAdm.panTo([sim.lat, sim.lng]);
+      else toast("Sem posição ao vivo — inicie a simulação para centralizar no mapa","warn");
+    };
+  });
 }
 
-// Dashboard KPIs
-(async () => {
-  const veiculos = await DB.all("veiculos");
-  const pessoas = await DB.all("pessoas");
-  const motoristas = pessoas.filter(p => p.tipo === "Motorista");
-  const proprietarios = pessoas.filter(p => p.tipo === "Proprietário");
-  const fiscais = pessoas.filter(p => p.tipo === "Fiscal");
-  
-  $("#kpiVeiculos").textContent = veiculos.length;
-  $("#kpiMotoristas").textContent = motoristas.length;
-  $("#kpiProprietarios").textContent = proprietarios.length;
-  $("#kpiFiscais").textContent = fiscais.length;
+function renderAuditLog(logs){
+  $("#auditLog").innerHTML = logs.length ? logs.map(l=>`<div class="list-row" style="display:block;padding:12px 0">
+    <div class="muted" style="font-size:12px">${new Date(l.ts).toLocaleString("pt-BR")}</div>
+    <div style="font-weight:700;color:var(--brand)">${esc(l.acao)}</div>
+    <div class="muted">Usuário: <b>${esc(l.usuario)}</b> · ${esc(l.detalhe||"—")}</div>
+  </div>`).join("") : `<div class="table-empty">Sem eventos.</div>`;
+}
 
-  // Veículos list
-  $("#veiculosList").innerHTML = veiculos.map(v => 
-    `<div style="background:#f9fafb;padding:12px;border-radius:8px;margin-bottom:8px;font-size:13px">
-      <strong>${esc(v.prefixo)}</strong> — ${esc(v.placa)} (${esc(v.modelo)}) · Cap: ${v.capacidade}
-    </div>`
-  ).join("");
+async function loadConfigForm(){
+  const cfg = await getConfig();
+  $("#cfgIntervalo").value = cfg.INTERVALO_MIN;
+  $("#cfgPrimeiraSaida").value = cfg.PRIMEIRA_SAIDA;
+  $("#cfgTolerancia").value = cfg.TOLERANCIA_MIN;
+  $("#cfgIntervaloParada").value = cfg.INTERVALO_PARADA_MIN;
+  $("#cfgTempoAB").value = cfg.TEMPO_AB_MIN ?? COOP.TEMPO_AB_MIN;
+  $("#cfgFiscalInicio").value = (cfg.FISCAL_PRESENCIAL || COOP.FISCAL_PRESENCIAL).inicio;
+  $("#cfgFiscalFim").value = (cfg.FISCAL_PRESENCIAL || COOP.FISCAL_PRESENCIAL).fim;
+  $("#cfgPenalidadePorMin").value = cfg.PENALIDADE_POR_MIN ?? Penalidades.PADRAO.porMinutoAtraso;
+  $("#cfgArredondamento").value = cfg.PENALIDADE_ARREDONDAMENTO ?? COOP.PENALIDADE_ARREDONDAMENTO;
+}
 
-  // Pessoas list
-  $("#pessoasList").innerHTML = pessoas.map(p => 
-    `<div style="background:#f9fafb;padding:12px;border-radius:8px;margin-bottom:8px;font-size:13px">
-      <strong>${esc(p.nome)}</strong> <span style="color:#6b7683">(${p.tipo})</span> · ${esc(p.telefone || "---")}
-    </div>`
-  ).join("");
-
-  // Auditoria
-  const logs = await DB.all("auditlog");
-  renderAuditLog(logs.slice(-20).reverse());
-})();
-
-// Logout
-$("#logoutBtn").onclick = () => { logout(); location.href = "login.html"; };
-
-// Modals
-setupModal("#veiculoModal", "#addVeiculoBtn", "#cancelVeiculoBtn");
-setupModal("#pessoaModal", "#addPessoaBtn", "#cancelPessoaBtn");
-
-$("#veiculoForm").onsubmit = async (e) => {
-  e.preventDefault();
-  const formData = new FormData(e.target);
-  const veiculo = Object.fromEntries(formData);
-  veiculo.capacidade = parseInt(veiculo.capacidade);
-  await DB.put("veiculos", veiculo);
-  logAuditAction("Cadastro de veículo", `${veiculo.prefixo} (${veiculo.placa})`);
-  toast("Veículo salvo");
-  e.target.reset();
-  location.reload();
-};
-
-$("#pessoaForm").onsubmit = async (e) => {
-  e.preventDefault();
-  const formData = new FormData(e.target);
-  const pessoa = Object.fromEntries(formData);
-  pessoa.id = pessoa.id || `p_${Date.now()}`;
-  pessoa.situacao = "Ativo";
-  await DB.put("pessoas", pessoa);
-  logAuditAction("Cadastro de pessoa", `${pessoa.nome} (${pessoa.tipo})`);
-  toast("Pessoa salva");
-  e.target.reset();
-  location.reload();
-};
-
-// Config form
-$("#configForm").onsubmit = (e) => {
+async function saveConfigForm(e){
   e.preventDefault();
   const cfg = {
     INTERVALO_MIN: parseInt($("#cfgIntervalo").value),
     PRIMEIRA_SAIDA: $("#cfgPrimeiraSaida").value,
     TOLERANCIA_MIN: parseInt($("#cfgTolerancia").value),
     INTERVALO_PARADA_MIN: parseInt($("#cfgIntervaloParada").value),
+    TEMPO_AB_MIN: parseInt($("#cfgTempoAB").value),
+    FISCAL_PRESENCIAL: { ...COOP.FISCAL_PRESENCIAL, inicio:$("#cfgFiscalInicio").value, fim:$("#cfgFiscalFim").value },
     PENALIDADE_POR_MIN: parseInt($("#cfgPenalidadePorMin").value),
-    PENALIDADE_MAX_POSICOES: parseInt($("#cfgPenalidadeMaxPos").value),
+    PENALIDADE_ARREDONDAMENTO: $("#cfgArredondamento").value,
   };
   setConfig(cfg);
-  logAuditAction("Alteração de configurações", JSON.stringify(cfg));
+  await logAuditAction("Alteração de configurações", JSON.stringify(cfg));
   toast("Configurações salvas");
-};
-
-// Operação do dia
-$("#loadOpBtn").onclick = async () => {
-  const date = $("#opDate").value;
-  if(!date) { toast("Escolha uma data","stop"); return; }
-  const fila = await FILA.build(date, ROTA_PADRAO);
-  $("#filaDisplay").innerHTML = fila.map((v, i) => 
-    `<div style="background:#f9fafb;padding:12px;border-radius:8px;margin-bottom:8px;font-size:13px">
-      <strong>#${i+1}</strong> ${esc(v.veiculoId)} · Saída: ${v.paradas[0]?.previsto || "---"}
-    </div>`
-  ).join("");
-};
-
-// Auditoria search
-$("#auditSearch").oninput = async () => {
-  const q = $("#auditSearch").value.toLowerCase();
-  const logs = await DB.all("auditlog");
-  const filtered = logs.filter(l => l.acao.toLowerCase().includes(q) || l.usuario.toLowerCase().includes(q));
-  renderAuditLog(filtered.slice(-20).reverse());
-};
-
-function renderAuditLog(logs) {
-  $("#auditLog").innerHTML = logs.map(l => 
-    `<div class="audit-entry">
-      <div class="audit-time">${new Date(l.ts).toLocaleString("pt-BR")}</div>
-      <div class="audit-action">${esc(l.acao)}</div>
-      <div style="color:#6b7683">Usuário: <strong>${esc(l.usuario)}</strong> · ${esc(l.detalhe || "---")}</div>
-    </div>`
-  ).join("");
 }
-
-function setupModal(modalId, openBtnId, closeBtnId) {
-  const modal = $(modalId);
-  const openBtn = $(openBtnId);
-  const closeBtn = $(closeBtnId);
-  
-  openBtn.onclick = () => { modal.style.display = "flex"; modal.classList.add("active"); };
-  closeBtn.onclick = () => { modal.style.display = "none"; modal.classList.remove("active"); };
-  modal.onclick = (e) => { if(e.target === modal) { modal.style.display = "none"; modal.classList.remove("active"); } };
-}
-
-// Load config into form
-(async () => {
-  const cfg = await getConfig();
-  $("#cfgIntervalo").value = cfg.INTERVALO_MIN;
-  $("#cfgPrimeiraSaida").value = cfg.PRIMEIRA_SAIDA;
-  $("#cfgTolerancia").value = cfg.TOLERANCIA_MIN;
-  $("#cfgIntervaloParada").value = cfg.INTERVALO_PARADA_MIN;
-  $("#cfgPenalidadePorMin").value = cfg.PENALIDADE_POR_MIN ?? Penalidades.PADRAO.porMinutoAtraso;
-  $("#cfgPenalidadeMaxPos").value = cfg.PENALIDADE_MAX_POSICOES ?? Penalidades.PADRAO.maxPosicoes;
-})();
 </script>
 </body>
 </html>

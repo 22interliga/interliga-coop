@@ -5,152 +5,124 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101826">
 <link rel="manifest" href="manifest.json">
-<title>Painel de Operação</title>
+<title>Painel de Operação · Interliga Coop</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<style>
-  .op-header{ background:linear-gradient(135deg, #2a3f86 0%, #1a2547 100%);color:#fff;padding:24px }
-  .op-header h1{ margin:0;font-size:24px }
-  .op-header .subtitle{ font-size:13px;color:#b0c4f0;margin-top:4px }
-  .tab-bar{ background:#fff;border-bottom:1px solid var(--hair);display:flex;padding:0 24px }
-  .tab{ padding:16px 24px;cursor:pointer;font-weight:600;color:#6b7683;border-bottom:3px solid transparent;transition:.2s;font-size:14px }
-  .tab:hover{ color:var(--text) }
-  .tab.active{ color:#2a3f86;border-bottom-color:#2a3f86 }
-  .content{ padding:32px }
-  .panel{ display:none }
-  .panel.active{ display:block }
-  .fila-card{ background:#f9fafb;border-radius:12px;padding:16px;margin-bottom:12px;border-left:4px solid #2a3f86 }
-  .fila-card .pos{ font-size:24px;font-weight:900;color:#2a3f86;display:inline-block;width:40px;height:40px;
-    text-align:center;line-height:40px;background:#fff;border-radius:8px;margin-right:12px }
-  .fila-info{ display:inline-block;vertical-align:middle }
-  .fila-info strong{ display:block;font-size:14px }
-  .fila-info small{ color:#6b7683;font-size:12px;display:block;margin-top:4px }
-  .fila-paradas{ margin-top:12px;padding-top:12px;border-top:1px solid var(--hair);font-size:12px }
-  .parada-item{ display:flex;justify-content:space-between;color:#6b7683;margin:4px 0 }
-  .parada-item strong{ color:var(--text) }
-  @media(max-width:768px){
-    .tab-bar{ overflow-x:auto }
-    .content{ padding:16px }
-  }
-</style>
 </head>
 <body>
-<div class="op-header">
-  <h1>🎯 Painel de Operação</h1>
-  <div class="subtitle">Gerenciamento da Frota e Escalas</div>
-  <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
-    <div style="font-size:13px;color:#b0c4f0">Logado como: <strong id="userNameTop" style="color:#fff"></strong></div>
-    <button class="btn ghost" id="logoutBtn" style="color:#b0c4f0;border-color:#b0c4f0;padding:6px 12px;font-size:12px">Sair</button>
+<div class="wrap">
+  <div class="page-head">
+    <div><div class="eyebrow">Gerenciamento da frota e escalas</div><h1>Painel de Operação</h1></div>
   </div>
-</div>
 
-<div class="tab-bar">
-  <div class="tab active" data-tab="fila">📋 Fila do Dia</div>
-  <div class="tab" data-tab="mapa">🗺️ Mapa</div>
-  <div class="tab" data-tab="escalas">📅 Escalas</div>
-  <div class="tab" data-tab="substituicoes">🔄 Substituições</div>
-  <div class="tab" data-tab="penalidades">⚠️ Penalidades</div>
-</div>
-
-<div class="content">
+  <div class="tabs" id="opTabs">
+    <button class="active" data-tab="fila">Fila do dia</button>
+    <button data-tab="mapa">Central de controle</button>
+    <button data-tab="escalas">Escalas</button>
+    <button data-tab="substituicoes">Substituições</button>
+    <button data-tab="penalidades">Penalidades &amp; revisões</button>
+  </div>
 
   <!-- FILA DO DIA -->
   <div class="panel active" id="fila">
-    <h2>Fila de Hoje</h2>
-    <div style="display:flex;gap:16px;margin-bottom:24px;flex-wrap:wrap;align-items:flex-end">
-      <div>
-        <label style="display:block;font-weight:700;font-size:14px;margin-bottom:8px">Data</label>
-        <input type="date" id="opDate" style="padding:10px 12px;border:1px solid var(--hair);border-radius:8px">
+    <div class="card mb">
+      <div class="card-b">
+        <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">
+          <div class="field" style="margin:0"><label>Data</label><input type="date" id="opDate" class="input" style="width:auto"></div>
+          <button class="btn primary" id="loadFilaBtn">Carregar fila</button>
+          <div class="field" style="margin:0 0 0 auto">
+            <label>Modalidade operacional do dia</label>
+            <select id="modalidadeSelect" class="input" style="width:auto"></select>
+          </div>
+        </div>
+        <p class="hint mt" id="modalidadeHint"></p>
       </div>
-      <button class="btn primary" id="loadFilaBtn">Carregar Fila</button>
-      <button class="btn ghost" id="saveFilaBtn" style="display:none">💾 Salvar Alterações</button>
     </div>
 
-    <div id="filaContainer" style="max-height:500px;overflow-y:auto"></div>
+    <div class="board mb">
+      <div class="board-h"><span>Linha de saída</span><span class="live"><i></i>ao vivo</span></div>
+      <div id="filaContainer"></div>
+    </div>
 
-    <div style="margin-top:24px;background:#f0f4ff;border-radius:8px;padding:16px">
-      <h3 style="margin-top:0">Ajustar Intervalo de Saídas</h3>
-      <p style="color:#6b7683;font-size:13px">Altere o intervalo para recalcular toda a fila automaticamente.</p>
-      <div style="display:flex;gap:12px;align-items:flex-end">
-        <div>
-          <label style="display:block;font-weight:700;font-size:14px;margin-bottom:8px">Intervalo (min)</label>
-          <input type="number" id="intervaloInput" min="5" max="60" style="width:80px;padding:10px 12px;border:1px solid var(--hair);border-radius:8px">
+    <div class="card">
+      <div class="card-h"><h3>Ajustar intervalo de saídas</h3></div>
+      <div class="card-b">
+        <p class="hint mb">Recalcula só os horários futuros da fila — nunca apaga check-ins já registrados (correção CMD002: antes, isso reconstruía a fila do zero).</p>
+        <div style="display:flex;gap:12px;align-items:flex-end">
+          <div class="field" style="margin:0"><label>Intervalo (min)</label><input type="number" id="intervaloInput" min="5" max="60" class="input" style="width:90px"></div>
+          <button class="btn ghost" id="recalcFilaBtn">Recalcular</button>
         </div>
-        <button class="btn primary" id="recalcFilaBtn">Recalcular Fila</button>
       </div>
     </div>
   </div>
 
-  <!-- MAPA -->
+  <!-- CENTRAL DE CONTROLE (mapa + tabela de frota) -->
   <div class="panel" id="mapa">
-    <h2>Mapa Operacional</h2>
-    <div class="banner">⚠️ Posição simulada a partir da escala do dia — não é GPS real (CMD001-B).</div>
-    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px">
-      <button class="btn primary" id="simStartBtn">▶️ Iniciar simulação</button>
-      <button class="btn ghost" id="simStopBtn" style="display:none">⏸️ Parar</button>
+    <div class="banner">Posição <b>simulada</b> a partir da escala do dia — não é GPS real (CMD001-B/CMD002).</div>
+    <div class="card mb">
+      <div class="card-h"><h3>Mapa operacional</h3>
+        <div class="btn-row">
+          <button class="btn sm" id="simStartBtn">Iniciar simulação</button>
+          <button class="btn ghost sm" id="simStopBtn" style="display:none">Parar</button>
+          <button class="btn ghost sm" id="fsBtn">Tela cheia</button>
+        </div>
+      </div>
+      <div class="card-b">
+        <div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div>
+      </div>
     </div>
-    <div id="mapaContainer" style="height:440px;border-radius:12px;overflow:hidden;border:1px solid var(--hair)"></div>
+
+    <div id="frotaKpis"></div>
+    <div class="card">
+      <div class="card-h"><h3>Frota — acompanhamento individual</h3>
+        <div class="btn-row">
+          <select id="filtroStatus" class="input" style="width:auto;font-size:12px;padding:6px 10px">
+            <option value="todos">Todos os status</option>
+          </select>
+        </div>
+      </div>
+      <div class="card-b" id="frotaLegenda"></div>
+      <div class="card-b" id="frotaTable" style="padding-top:0"></div>
+    </div>
   </div>
 
   <!-- ESCALAS -->
   <div class="panel" id="escalas">
-    <h2>Escalas Programadas</h2>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:24px">
-      <div>
-        <h3>Escala Semanal</h3>
-        <div style="background:#f9fafb;border-radius:8px;padding:16px;font-size:13px;color:#6b7683">
-          🗓️ Visualização de escalas por dia da semana e veículo.
-        </div>
-      </div>
-      <div>
-        <h3>Escala por Veículo</h3>
-        <div style="background:#f9fafb;border-radius:8px;padding:16px;font-size:13px;color:#6b7683">
-          🚗 Visualização de escalas de cada veículo (motorista + cobrador).
-        </div>
-      </div>
+    <div class="card">
+      <div class="card-h"><h3>Escala semanal por veículo</h3></div>
+      <div class="card-b" id="escalasTable"></div>
     </div>
   </div>
 
   <!-- SUBSTITUIÇÕES -->
   <div class="panel" id="substituicoes">
-    <h2>Substituição de Veículos</h2>
-    <p style="color:#6b7683;font-size:14px">Se um veículo quebrou ou ficou indisponível, escolha um substituto para a operação.</p>
-    
-    <div style="background:#fff;border:1px solid var(--hair);border-radius:8px;padding:24px;margin-top:16px;max-width:500px">
-      <div class="form-group">
-        <label style="font-weight:700;font-size:14px;margin-bottom:8px">Veículo a Substituir</label>
-        <select id="subVeiculoSai" style="width:100%;padding:10px 12px;border:1px solid var(--hair);border-radius:8px">
-          <option value="">Escolha...</option>
-        </select>
+    <div class="card mb">
+      <div class="card-h"><h3>Substituir veículo</h3></div>
+      <div class="card-b">
+        <div class="form-grid">
+          <div class="field"><label>Veículo a substituir</label><select id="subVeiculoSai" class="input"><option value="">Escolha...</option></select></div>
+          <div class="field"><label>Veículo substituto</label><select id="subVeiculoEntra" class="input"><option value="">Escolha...</option></select></div>
+        </div>
+        <div class="field"><label>Motivo</label><input type="text" id="subMotivo" class="input" placeholder="Ex: Pane mecânica"></div>
+        <button class="btn primary" id="confirmSubBtn">Confirmar substituição</button>
       </div>
-      <div class="form-group">
-        <label style="font-weight:700;font-size:14px;margin-bottom:8px">Veículo Substituto</label>
-        <select id="subVeiculoEntra" style="width:100%;padding:10px 12px;border:1px solid var(--hair);border-radius:8px">
-          <option value="">Escolha...</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label style="font-weight:700;font-size:14px;margin-bottom:8px">Motivo</label>
-        <input type="text" id="subMotivo" placeholder="Ex: Pane mecânica" style="width:100%;padding:10px 12px;border:1px solid var(--hair);border-radius:8px">
-      </div>
-      <button class="btn primary" id="confirmSubBtn" style="width:100%;margin-top:16px">Confirmar Substituição</button>
     </div>
-
-    <div id="subHistorico" style="margin-top:32px;max-height:300px;overflow-y:auto"></div>
+    <div class="card"><div class="card-h"><h3>Histórico do dia</h3></div><div class="card-b" id="subHistorico"></div></div>
   </div>
 
-  <!-- PENALIDADES -->
+  <!-- PENALIDADES & REVISÕES -->
   <div class="panel" id="penalidades">
-    <h2>Penalidades Aplicadas</h2>
-    <p style="color:#6b7683;font-size:14px">Registro de penalidades por atraso ou irregularidade — pelo Fiscal (manual) ou pela fiscalização digital automática (telemetria). Regra configurável em Admin → Configurações.</p>
-
-    <div id="penalList" style="max-height:400px;overflow-y:auto;margin-top:16px"></div>
-
-    <div style="background:#fff3cd;border-radius:8px;padding:16px;margin-top:24px;font-size:13px;color:#664d03">
-      <strong>ℹ️ Duas origens possíveis</strong><br>
-      <b>Manual:</b> o Fiscal registra o horário real de uma parada e, se passar da tolerância, a penalidade é aplicada na hora.<br>
-      <b>Automática:</b> enquanto a simulação de telemetria estiver ativa (aba Mapa), o sistema mesmo detecta o atraso e aplica a penalidade, sem esperar o fiscal — é a "fiscalização digital" do CMD001-B.
+    <div class="grid g-2 mb">
+      <div class="card"><div class="card-h"><h3>Penalidades aplicadas</h3></div><div class="card-b" id="penalList"></div></div>
+      <div class="card"><div class="card-h"><h3>Revisões pendentes</h3></div>
+        <div class="card-b" id="revisoesList"></div>
+        <div class="card-b hint" style="padding-top:0">Falha de sinal/GPS gera revisão manual aqui, em vez de penalidade automática direta (CMD002 seção 04).</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>Contestações</h3></div>
+      <div class="card-b" id="contestacoesList"></div>
     </div>
   </div>
 
@@ -161,95 +133,146 @@
 <script src="app.js"></script>
 <script src="telemetria.js"></script>
 <script src="penalidades.js"></script>
+<script src="modalidade.js"></script>
 <script src="simulador.js"></script>
 <script src="mapa.js"></script>
 <script>
-requireLogin();
-const user = getUser();
-$("#userNameTop").textContent = user.nome;
+let VEIC=[], PES=[], currentFila=[], mapaOp=null;
 
-// Set today's date by default
-$("#opDate").valueAsDate = new Date();
+boot("operacao.html", async ()=>{
+  $("#opDate").valueAsDate = new Date();
+  $$("#opTabs button").forEach(tab=>{
+    tab.onclick = () => {
+      $$("#opTabs button").forEach(x=>x.classList.remove("active"));
+      tab.classList.add("active");
+      $$(".panel").forEach(p=>p.classList.remove("active"));
+      $("#"+tab.dataset.tab).classList.add("active");
+      if(tab.dataset.tab==="mapa") initMapaOp();
+      if(tab.dataset.tab==="escalas") renderEscalas();
+      if(tab.dataset.tab==="substituicoes") loadSubstituicoes();
+      if(tab.dataset.tab==="penalidades") loadPenalidades();
+    };
+  });
 
-let mapaOp = null;
-async function initMapaOp(){
-  if(mapaOp) return;
-  const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
-  mapaOp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
-  $("#simStartBtn").onclick = async () => {
-    const date = T.today();
-    await FILA.build(date, ROTA_PADRAO);
-    Simulador.start(date, posicoes => Mapa.atualizarFrota(mapaOp, posicoes));
-    $("#simStartBtn").style.display="none"; $("#simStopBtn").style.display="inline-block";
+  [VEIC, PES] = await Promise.all([DB.all("veiculos"), DB.all("pessoas")]);
+
+  Modalidade.OPCOES.forEach(m => $("#modalidadeSelect").innerHTML += `<option value="${m}">${m}</option>`);
+  $("#modalidadeSelect").onchange = async e => {
+    await Modalidade.set($("#opDate").value, e.target.value, getUser().id);
+    toast("Modalidade do dia: "+e.target.value);
+    updateModalidadeHint();
   };
-  $("#simStopBtn").onclick = () => { Simulador.stop(); $("#simStartBtn").style.display="inline-block"; $("#simStopBtn").style.display="none"; };
-}
 
-// Tabs
-$$(".tab-bar .tab").forEach(tab => {
-  tab.onclick = () => {
-    $$(".tab-bar .tab").forEach(x => x.classList.remove("active"));
-    tab.classList.add("active");
-    const tabId = tab.dataset.tab;
-    if(tabId === "mapa") initMapaOp();
-    $$(".panel").forEach(p => p.classList.remove("active"));
-    $(`#${tabId}`).classList.add("active");
+  $("#loadFilaBtn").onclick = loadFila;
+  await loadFila();
+
+  Object.entries(STATUS_FROTA).forEach(([k,s])=>{
+    $("#filtroStatus").innerHTML += `<option value="${k}">${s.label}</option>`;
+  });
+  $("#filtroStatus").onchange = () => renderFrota();
+
+  $("#fsBtn").onclick = () => {
+    const el = $("#mapa .card:first-of-type");
+    if(!document.fullscreenElement) el.requestFullscreen?.().catch(()=>toast("Tela cheia não suportada neste navegador","stop"));
+    else document.exitFullscreen();
   };
 });
 
-// Load fila
-let currentFila = [];
-$("#loadFilaBtn").onclick = async () => {
+async function updateModalidadeHint(){
   const date = $("#opDate").value;
-  if(!date) { toast("Escolha uma data","stop"); return; }
-  currentFila = await FILA.build(date, ROTA_PADRAO);
-  renderFila(currentFila);
-  $("#saveFilaBtn").style.display = "inline-block";
-  $("#intervaloInput").value = (await getConfig()).INTERVALO_MIN;
-};
-
-function renderFila(fila) {
-  $("#filaContainer").innerHTML = fila.map((v, i) => {
-    const primParada = v.paradas[0];
-    const ultParada = v.paradas[v.paradas.length-1];
-    return `
-      <div class="fila-card">
-        <span class="pos">${i+1}</span>
-        <div class="fila-info">
-          <strong>${esc(v.veiculoId)} (${esc(v.status || "---")})</strong>
-          <small>Saída prevista: ${primParada?.previsto || "---"} · Chegada: ${ultParada?.previsto || "---"}</small>
-        </div>
-        <div class="fila-paradas">
-          ${v.paradas.map((p, pi) => `
-            <div class="parada-item">
-              <span>${pi+1}. ${esc(p.nome)} ${p.real ? `(${p.real})` : ""}</span>
-              <strong>${p.previsto}</strong>
-            </div>
-          `).join("")}
-        </div>
-      </div>
-    `;
-  }).join("");
+  const ind = await Modalidade.indicadores(date);
+  $("#modalidadeSelect").value = ind.modalidade;
+  const partes = [`${ind.viagensRealizadas}/${ind.totalFrotaDia} viagens realizadas`];
+  if(ind.intervaloMedioMin!=null) partes.push(`intervalo médio efetivo ${ind.intervaloMedioMin}min`);
+  if(ind.ocupacaoMedia!=null) partes.push(`ocupação média informada ${ind.ocupacaoMedia}`);
+  $("#modalidadeHint").textContent = partes.join(" · ");
 }
 
-// Recalc fila
-$("#recalcFilaBtn").onclick = async () => {
+async function loadFila(){
   const date = $("#opDate").value;
-  const intervalo = parseInt($("#intervaloInput").value);
-  if(!intervalo) { toast("Digite o intervalo","stop"); return; }
-  
+  if(!date) return toast("Escolha uma data","stop");
   currentFila = await FILA.build(date, ROTA_PADRAO);
-  currentFila = await FILA.reindex(date, currentFila, intervalo);
   renderFila(currentFila);
-  logAuditAction("Recalcular fila", `intervalo: ${intervalo}min`);
-  toast("Fila recalculada");
-};
+  await updateModalidadeHint();
+  $("#intervaloInput").value = (await getConfig()).INTERVALO_MIN;
+}
 
-// Substituições
+function renderFila(fila){
+  const nowM = T.now();
+  $("#filaContainer").innerHTML = fila.length ? fila.slice().sort((a,b)=>a.filaPosicao-b.filaPosicao).map(f=>{
+    const v = VEIC.find(x=>x.id===f.veiculoId)||{};
+    const p0 = f.paradas[0];
+    const finalizado = f.paradas.every(p=>p.real);
+    const late = !p0.real && T.toMin(p0.previsto) < nowM - COOP.TOLERANCIA_MIN;
+    const status = finalizado ? '<span class="chip mut"><i></i>Finalizado</span>'
+      : p0.real ? '<span class="chip brand"><i></i>Saiu</span>'
+      : late ? '<span class="chip stop"><i></i>Atrasado</span>'
+      : '<span class="chip go"><i></i>No horário</span>';
+    const podeLiberarSaida = !p0.real;
+    return `<div class="board-row" style="grid-template-columns:52px 1fr 90px 90px 140px 150px">
+      <span class="ord">${f.filaPosicao}</span>
+      <div><div class="pfx">${esc(v.prefixo||"?")}</div><div class="who">${esc(v.modelo||"")} · ${esc(nameOf(PES,v.motoristaId))}</div></div>
+      <div class="time">${p0.previsto}<small>PREVISTO</small></div>
+      <div class="time">${p0.real||"—"}<small>REAL</small></div>
+      <div class="right">${status}</div>
+      <div class="right">${podeLiberarSaida?`<button class="btn sm ghost" data-liberar="${f.veiculoId}">${icon("play")}Lotação atingida</button>`:""}</div>
+    </div>`;
+  }).join("") : `<div class="board-empty">Sem fila para esta data.</div>`;
+
+  $$("#filaContainer [data-liberar]").forEach(btn=>{
+    btn.onclick = async () => {
+      const r = await Modalidade.liberarSaida($("#opDate").value, btn.dataset.liberar, { motivo:"Lotação atingida", responsavelId:getUser().id });
+      if(r.ok) toast("Saída liberada às "+r.registro.horario);
+      else if(r.jaLiberado) toast("Este veículo já tinha saído às "+r.horario,"warn");
+      else toast(r.erro||"Não foi possível liberar","stop");
+      await loadFila();
+    };
+  });
+}
+
+async function initMapaOp(){
+  if(!mapaOp){
+    const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
+    mapaOp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
+  }
+  await renderFrota();
+  $("#simStartBtn").onclick = async () => {
+    const date = T.today();
+    await FILA.build(date, ROTA_PADRAO);
+    Simulador.start(date, async posicoes => { Mapa.atualizarFrota(mapaOp, posicoes); await renderFrota(posicoes); });
+    $("#simStartBtn").style.display="none"; $("#simStopBtn").style.display="inline-flex";
+  };
+  $("#simStopBtn").onclick = () => { Simulador.stop(); $("#simStartBtn").style.display="inline-flex"; $("#simStopBtn").style.display="none"; };
+}
+
+async function renderFrota(posicoesSim){
+  const date = $("#opDate").value || T.today();
+  const fila = await FILA.get(date);
+  const linhas = montarLinhasFrota(VEIC, fila, PES, posicoesSim || Simulador.cacheVisual);
+  $("#frotaKpis").innerHTML = frotaKpisHTML(linhas);
+  $("#frotaLegenda").innerHTML = frotaLegendaHTML();
+  $("#frotaTable").innerHTML = frotaTabelaHTML(linhas, $("#filtroStatus").value);
+  $$("#frotaTable [data-veiculo]").forEach(tr=>{
+    tr.onclick = () => {
+      const l = linhas.find(x=>x.veiculo.id===tr.dataset.veiculo);
+      const sim = (posicoesSim||Simulador.cacheVisual)?.[tr.dataset.veiculo];
+      if(mapaOp && sim) mapaOp.panTo([sim.lat, sim.lng]);
+      else toast("Sem posição ao vivo — inicie a simulação para centralizar no mapa","warn");
+    };
+  });
+}
+
+async function renderEscalas(){
+  $("#escalasTable").innerHTML = `<div class="table-responsive"><table class="table"><thead><tr>
+    <th>Prefixo</th><th>Motorista</th>${COOP.DIAS.map(d=>`<th>${d}</th>`).join("")}</tr></thead><tbody>
+    ${VEIC.map(v=>`<tr><td><b>${esc(v.prefixo)}</b></td><td>${esc(nameOf(PES,v.motoristaId))}</td>
+      ${COOP.DIAS.map((_,di)=>`<td style="text-align:center">${(v.escalaDias||[]).includes(di)?icon("check"):"—"}</td>`).join("")}
+    </tr>`).join("")}</tbody></table></div>`;
+}
+
 (async () => {
   const veiculos = await DB.all("veiculos");
-  const selSai = $("#subVeiculoSai");
-  const selEntra = $("#subVeiculoEntra");
+  const selSai = $("#subVeiculoSai"), selEntra = $("#subVeiculoEntra");
   veiculos.forEach(v => {
     selSai.innerHTML += `<option value="${v.id}">${esc(v.prefixo)} (${esc(v.placa)})</option>`;
     selEntra.innerHTML += `<option value="${v.id}">${esc(v.prefixo)} (${esc(v.placa)})</option>`;
@@ -257,65 +280,70 @@ $("#recalcFilaBtn").onclick = async () => {
 })();
 
 $("#confirmSubBtn").onclick = async () => {
-  const saiId = $("#subVeiculoSai").value;
-  const entraId = $("#subVeiculoEntra").value;
-  const motivo = $("#subMotivo").value;
-  
-  if(!saiId || !entraId || !motivo) { toast("Preencha todos os campos","stop"); return; }
-  if(saiId === entraId) { toast("Escolha veículos diferentes","stop"); return; }
-  
+  const saiId = $("#subVeiculoSai").value, entraId = $("#subVeiculoEntra").value, motivo = $("#subMotivo").value;
+  if(!saiId || !entraId || !motivo) return toast("Preencha todos os campos","stop");
+  if(saiId === entraId) return toast("Escolha veículos diferentes","stop");
   const date = $("#opDate").value;
-  await DB.put("substituicoes", {
-    id: `sub_${Date.now()}`,
-    data: date,
-    saiuId: saiId,
-    entrouId: entraId,
-    motivo: motivo,
-    supervisorId: user.id,
-    ts: new Date().toISOString()
-  });
-  
-  logAuditAction("Substituição de veículo", `${saiId} → ${entraId} (${motivo})`);
+  await DB.put("substituicoes", { id:`sub_${Date.now()}`, data:date, saiuId:saiId, entrouId:entraId, motivo, supervisorId:getUser().id, ts:new Date().toISOString() });
+  await logAuditAction("Substituição de veículo", `${saiId} → ${entraId} (${motivo})`);
   toast("Substituição registrada");
-  
-  $("#subVeiculoSai").value = "";
-  $("#subVeiculoEntra").value = "";
-  $("#subMotivo").value = "";
-  
-  // Reload fila
-  await $("#loadFilaBtn").click();
+  $("#subVeiculoSai").value=""; $("#subVeiculoEntra").value=""; $("#subMotivo").value="";
+  await loadSubstituicoes();
 };
 
-// Load substituições
-(async () => {
+async function loadSubstituicoes(){
   const date = $("#opDate").value;
-  const subs = await DB.all("substituicoes");
-  const subsDia = subs.filter(s => s.data === date);
-  $("#subHistorico").innerHTML = subsDia.map(s => 
-    `<div style="background:#f9fafb;border-radius:8px;padding:12px;margin-bottom:8px;font-size:13px">
-      <strong>${esc(s.saiuId)}</strong> → <strong>${esc(s.entrouId)}</strong><br>
-      <small style="color:#6b7683">Motivo: ${esc(s.motivo)} · ${new Date(s.ts).toLocaleTimeString("pt-BR")}</small>
-    </div>`
-  ).join("");
-})();
+  const subs = (await DB.all("substituicoes")).filter(s=>s.data===date);
+  $("#subHistorico").innerHTML = subs.length ? subs.map(s=>`<div class="list-row">
+    <span><b>${esc(s.saiuId)}</b> → <b>${esc(s.entrouId)}</b><br><span class="muted" style="font-size:12px">${esc(s.motivo)}</span></span>
+    <span class="muted">${new Date(s.ts).toLocaleTimeString("pt-BR")}</span></div>`).join("") : `<div class="table-empty">Nenhuma substituição hoje.</div>`;
+}
 
-// Load penalidades
-(async () => {
+async function loadPenalidades(){
   const date = $("#opDate").value;
-  const pens = await DB.all("penalidades");
-  const pensDia = pens.filter(p => p.data === date);
-  $("#penalList").innerHTML = pensDia.map(p =>
-    `<div style="background:#fff3cd;border-radius:8px;padding:12px;margin-bottom:8px;font-size:13px">
-      <strong>${esc(p.veiculoId || "---")}</strong> ·
-      ${p.origem==="telemetria-automatica" ? '<span class="chip brand"><i></i>Automática (telemetria)</span>' : '<span class="chip warn"><i></i>Manual (fiscal)</span>'}
-      <br>${esc(p.motivo)}<br>
-      <small style="color:#664d03">Posições: ${p.posicoes} · ${new Date(p.ts).toLocaleTimeString("pt-BR")}</small>
-    </div>`
-  ).join("") || "<p style='color:#6b7683'>Nenhuma penalidade registrada.</p>";
-})();
+  const [pens, revs, contest] = await Promise.all([DB.all("penalidades"), DB.all("revisoes"), DB.all("contestacoes")]);
+  const pensDia = pens.filter(p=>p.data===date);
+  $("#penalList").innerHTML = pensDia.length ? pensDia.map(p=>`<div class="list-row" style="display:block;padding:12px 0">
+    <b>${esc(VEIC.find(v=>v.id===p.veiculoId)?.prefixo||p.veiculoId)}</b> ·
+    ${p.origem==="telemetria-automatica"?'<span class="chip brand"><i></i>Automática</span>':'<span class="chip warn"><i></i>Manual</span>'}
+    ${p.trecho==="B-C"?'<span class="chip mut"><i></i>B→C (sem penalidade)</span>':''}
+    <div style="font-size:13px;margin-top:4px">${esc(p.motivo)}</div>
+    <div class="muted" style="font-size:12px">Posições: ${p.posicoes}${p.filaInsuficiente?" (teto da fila atingido)":""} · ${new Date(p.ts).toLocaleTimeString("pt-BR")}</div>
+    <button class="btn ghost sm mt" data-contestar="${p.id}">Contestar</button>
+  </div>`).join("") : `<div class="table-empty">Nenhuma penalidade hoje.</div>`;
 
-// Logout
-$("#logoutBtn").onclick = () => { logout(); location.href = "login.html"; };
+  $$("#penalList [data-contestar]").forEach(b=>b.onclick=async()=>{
+    const justificativa = prompt("Justificativa da contestação:");
+    if(!justificativa) return;
+    await DB.put("contestacoes", { id:DB.uid(), penalidadeId:b.dataset.contestar, data:date, justificativa, solicitanteId:getUser().id, status:"pendente", ts:Date.now() });
+    toast("Contestação registrada para revisão do Admin/Presidente");
+    loadPenalidades();
+  });
+
+  const revDia = revs.filter(r=>r.data===date);
+  $("#revisoesList").innerHTML = revDia.length ? revDia.map(r=>`<div class="list-row" style="display:block;padding:12px 0">
+    <b>${esc(VEIC.find(v=>v.id===r.veiculoId)?.prefixo||r.veiculoId)}</b> · <span class="chip warn"><i></i>${esc(r.sinal)}</span>
+    <div style="font-size:13px;margin-top:4px">${esc(r.motivo)}</div>
+    <button class="btn sm mt" data-aprovar="${r.id}">Aprovar penalidade</button>
+    <button class="btn ghost sm mt" data-rejeitar="${r.id}">Rejeitar</button>
+  </div>`).join("") : `<div class="table-empty">Nenhuma revisão pendente.</div>`;
+
+  $$("#revisoesList [data-aprovar]").forEach(b=>b.onclick=async()=>{
+    const r = revDia.find(x=>x.id===b.dataset.aprovar);
+    await Penalidades.aplicarSeNecessario({ dateStr:date, veiculoId:r.veiculoId, paradaId:r.paradaId, atrasoMin:r.atrasoMin, origem:"manual", sinal:"atualizada", motivo:r.motivo+" (aprovada manualmente após revisão)" });
+    r.status="aprovada"; await DB.put("revisoes", r);
+    toast("Penalidade aplicada após revisão"); loadPenalidades();
+  });
+  $$("#revisoesList [data-rejeitar]").forEach(b=>b.onclick=async()=>{
+    const r = revDia.find(x=>x.id===b.dataset.rejeitar);
+    r.status="rejeitada"; await DB.put("revisoes", r);
+    toast("Revisão rejeitada — sem penalidade"); loadPenalidades();
+  });
+
+  $("#contestacoesList").innerHTML = contest.length ? contest.slice().reverse().map(c=>`<div class="list-row">
+    <span>${esc(c.justificativa)}</span><span class="chip ${c.status==='pendente'?'warn':c.status==='aceita'?'go':'stop'}"><i></i>${c.status}</span>
+  </div>`).join("") : `<div class="table-empty">Nenhuma contestação registrada.</div>`;
+}
 </script>
 </body>
 </html>

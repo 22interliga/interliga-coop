@@ -38,7 +38,10 @@
       <div class="card-h"><h3>Veículos ativos</h3>
         <button class="btn" id="addVeic">+ Novo</button>
       </div>
-      <div class="card-b" id="veicList"></div>
+      <div class="card-b">
+        <input type="search" id="buscaVeic" class="input mb" placeholder="Buscar por prefixo, placa, modelo...">
+      </div>
+      <div class="card-b" id="veicList" style="padding-top:0"></div>
     </div>
   </div>
 
@@ -48,7 +51,10 @@
       <div class="card-h"><h3>Pessoas</h3>
         <button class="btn" id="addPes">+ Novo</button>
       </div>
-      <div class="card-b" id="pesList"></div>
+      <div class="card-b">
+        <input type="search" id="buscaPes" class="input mb" placeholder="Buscar por nome, tipo, telefone...">
+      </div>
+      <div class="card-b" id="pesList" style="padding-top:0"></div>
     </div>
   </div>
 
@@ -277,16 +283,25 @@ async function load(){
   COOP_DATA = COOP_DATA || { id:"coop", nome:COOP.COOPERATIVA, cnpj:"", rota:COOP.ROTA, presidente:"" };
 }
 
-async function paintAll(){
-  // Veículos
-  $("#veicList").innerHTML = VEIC.length ? VEIC.map(v=>`<div class="table-row" onclick="openModalVeic('${v.id}')">
-    <b>${esc(v.prefixo)}</b><span class="muted">${esc(v.placa)} · ${esc(v.modelo)}</span>
-  </div>`).join("") : `<div class="table-empty">Nenhum veículo cadastrado.</div>`;
-
-  // Pessoas
-  $("#pesList").innerHTML = PES.length ? PES.map(p=>`<div class="table-row" onclick="openModalPes('${p.id}')">
+function pintarVeiculos(){
+  const q = ($("#buscaVeic")?.value||"").toLowerCase();
+  const lista = VEIC.filter(v => !q || [v.prefixo,v.placa,v.modelo,v.marca].some(x=>String(x||"").toLowerCase().includes(q)));
+  $("#veicList").innerHTML = lista.length ? lista.map(v=>`<div class="table-row" onclick="openModalVeic('${v.id}')">
+    <b>${esc(v.prefixo)}</b><span class="muted">${esc(v.placa)} · ${esc(v.modelo)} · ${sitChip(v.situacao)}</span>
+  </div>`).join("") : `<div class="table-empty">Nenhum veículo encontrado.</div>`;
+}
+function pintarPessoas(){
+  const q = ($("#buscaPes")?.value||"").toLowerCase();
+  const lista = PES.filter(p => !q || [p.nome,p.tipo,p.telefone,p.doc].some(x=>String(x||"").toLowerCase().includes(q)));
+  $("#pesList").innerHTML = lista.length ? lista.map(p=>`<div class="table-row" onclick="openModalPes('${p.id}')">
     <b>${esc(p.nome)}</b><span class="muted">${p.tipo} · ${esc(p.telefone)}</span>
-  </div>`).join("") : `<div class="table-empty">Nenhuma pessoa cadastrada.</div>`;
+  </div>`).join("") : `<div class="table-empty">Nenhuma pessoa encontrada.</div>`;
+}
+$("#buscaVeic")?.addEventListener("input", pintarVeiculos);
+$("#buscaPes")?.addEventListener("input", pintarPessoas);
+
+async function paintAll(){
+  pintarVeiculos(); pintarPessoas();
 
   // Rotas
   $("#rotaList").innerHTML = ROTAS.length ? ROTAS.map(r=>`<div class="table-row" onclick="openModalRota('${r.id}')">
@@ -346,6 +361,16 @@ async function saveVeic(){
 
 async function delVeic(){
   if(!currentVeic?.id) return;
+  // CMD002 seção 06: não excluir registros vinculados a históricos
+  // operacionais ou financeiros — verifica penalidades e fiscalizações
+  // antes de apagar (não há como varrer toda "fila_YYYY-MM-DD" de forma
+  // barata, mas penalidades/fiscalizações já cobrem o caso mais comum).
+  const [pens, fisc] = await Promise.all([DB.all("penalidades"), DB.all("fiscalizacoes")]);
+  const temHistorico = pens.some(p=>p.veiculoId===currentVeic.id) || fisc.some(f=>f.veiculoId===currentVeic.id);
+  if(temHistorico){
+    toast("Este veículo tem histórico de penalidades/fiscalização — marque como Inativo em vez de excluir","stop");
+    return;
+  }
   if(!confirm("Excluir este veículo?")) return;
   await DB.del("veiculos", currentVeic.id);
   toast("Veículo excluído","go");
@@ -382,6 +407,11 @@ async function savePes(){
 
 async function delPes(){
   if(!currentPes?.id) return;
+  const vinculada = VEIC.some(v => [v.proprietarioId,v.motoristaId,v.cobradorId].includes(currentPes.id));
+  if(vinculada){
+    toast("Esta pessoa está vinculada a um veículo — remova o vínculo antes de excluir","stop");
+    return;
+  }
   if(!confirm("Excluir esta pessoa?")) return;
   await DB.del("pessoas", currentPes.id);
   toast("Pessoa excluída","go");

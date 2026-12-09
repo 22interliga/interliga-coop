@@ -33,6 +33,13 @@ body{
 a{color:var(--brand)}
 h1,h2,h3{margin:0;line-height:1.2}
 
+/* ---------- Ícones (CMD002) ---------- */
+.ic{width:16px;height:16px;vertical-align:-3px;margin-right:5px;flex:none}
+.btn .ic,.chip .ic,.sidebar-item .ic,.role-btn .ic{margin-right:6px}
+.route-chip .ic{margin-right:5px;width:13px;height:13px;vertical-align:-2px}
+h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
+.nav a .ic{opacity:.85}
+
 /* ---------- Top bar ---------- */
 .topbar{
   position:sticky;top:0;z-index:40;background:var(--ink);color:#fff;
@@ -197,3 +204,19 @@ h1,h2,h3{margin:0;line-height:1.2}
 .mt{margin-top:16px}.mb{margin-bottom:16px}
 .banner{background:#fff8ec;border:1px solid #f4dfb6;color:#8a5b00;border-radius:10px;
   padding:11px 14px;font-size:13px;font-weight:600;display:flex;gap:9px;align-items:center;margin-bottom:16px}
+.banner.security{background:#fdecec;border-color:#f3b8b8;color:#8a1f1f}
+
+/* ---------- Central de controle operacional (CMD002 seção 02) ---------- */
+.frota-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.frota-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:14px}
+.frota-legend span{display:inline-flex;align-items:center;gap:6px}
+.frota-legend i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.frota-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:16px}
+.frota-kpis .k-card{background:#f9fafb;border:1px solid var(--hair);border-radius:10px;padding:10px 12px;text-align:center}
+.frota-kpis .k-card b{display:block;font-size:22px;font-weight:800;color:var(--brand)}
+.frota-kpis .k-card span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+:fullscreen{background:var(--paper);padding:20px;overflow:auto}
+
+/* ---------- Faixa discreta de demonstração (persistente) ---------- */
+.demo-strip{position:sticky;top:0;z-index:30;background:#fff3cd;color:#664d03;
+  font-size:11px;font-weight:700;text-align:center;padding:4px 10px;letter-spacing:.3px}

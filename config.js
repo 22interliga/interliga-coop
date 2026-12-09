@@ -31,4 +31,24 @@ window.COOP = {
   DIAS: ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"],
   OCORRENCIAS: ["Pane","Acidente","Atraso","Multa interna","Falta","Revisão","Documentação","Outra"],
   MOTIVOS_SUB: ["Quebra","Manutenção","Problema mecânico","Documentação","Acidente","Falta do motorista","Outro"],
+
+  // CMD002 — fiscalização inteligente: pontos A (saída), B (fiscalização
+  // intermediária) e C (destino) são os 3 pontos de CONTROLE sobre a rota
+  // física (que pode ter mais paradas, usadas só pelo mapa). O trecho A→B
+  // tem tempo de referência configurável (penaliza atraso); o trecho B→C
+  // é fiscalizado (registra chegada), mas não gera penalidade por tempo.
+  PONTO_A_INDEX: 0,            // índice da parada que é o ponto A (saída)
+  PONTO_B_INDEX: 2,            // índice da parada que é o ponto B (fiscalização)
+  PONTO_C_INDEX: 4,            // índice da parada que é o ponto C (destino)
+  TEMPO_AB_MIN: 20,            // minutos de referência A→B, editável em Admin
+
+  // Janela da fiscalização PRESENCIAL (a automática/digital roda sempre,
+  // inclusive fora dessa janela — ver CMD002 seção 04).
+  FISCAL_PRESENCIAL: { dias:[1,2,3,4,5], inicio:"06:30", fim:"16:00", feriados:[] },
+
+  // Regras de penalidade sujeitas à aprovação do presidente — ficam
+  // visíveis e configuráveis em Admin > Configurações, nunca decididas
+  // silenciosamente pelo sistema.
+  PENALIDADE_ARREDONDAMENTO: "floor",            // floor | ceil | round (minutos fracionados)
+  PENALIDADE_FILA_INSUFICIENTE: "maximo-disponivel", // maximo-disponivel | so-registra
 };

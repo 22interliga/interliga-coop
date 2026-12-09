@@ -321,6 +321,27 @@ async function abrirFichaVeiculo(veiculoId, veiculos, pessoas){
 // (funciona com ou sem a simulação de telemetria rodando). posicoesSim
 // (opcional) é o retorno do Simulador, usado só para refinar o status
 // "em-viagem"/atraso em tempo real quando a simulação está ativa.
+// CMD003 seção 04 — link/QR individual da viagem com validade e escopo:
+// ver LINK_VIAGEM_SEGREDO em config.js para a ressalva de segurança.
+function hashSimples(str){
+  let h = 5381;
+  for(let i=0;i<str.length;i++) h = ((h*33) ^ str.charCodeAt(i)) >>> 0;
+  return h.toString(16);
+}
+function gerarTokenViagem(data, veiculoId, validoHoras){
+  const horas = validoHoras ?? COOP.LINK_VIAGEM_VALIDADE_HORAS ?? 24;
+  const expiraEm = Date.now() + horas*3600*1000;
+  const assinatura = hashSimples(`${data}|${veiculoId}|${expiraEm}|${COOP.LINK_VIAGEM_SEGREDO}`);
+  return { expiraEm, assinatura };
+}
+function validarTokenViagem(data, veiculoId, expiraEm, assinatura){
+  if(!expiraEm || !assinatura) return { ok:false, motivo:"Link sem assinatura de validade (formato antigo)." };
+  if(Date.now() > Number(expiraEm)) return { ok:false, motivo:"Link expirado." };
+  const esperado = hashSimples(`${data}|${veiculoId}|${expiraEm}|${COOP.LINK_VIAGEM_SEGREDO}`);
+  if(esperado !== assinatura) return { ok:false, motivo:"Link inválido para esta data/veículo." };
+  return { ok:true };
+}
+
 // {veiculoId: motoristaId} de toda sessão de condução aberta agora — ver
 // condutorAtivoPorVeiculo em montarLinhasFrota, abaixo.
 async function condutoresAtivosMapa(){

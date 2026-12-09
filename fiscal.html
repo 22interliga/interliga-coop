@@ -244,11 +244,15 @@ async function refresh(){
 }
 
 async function mostrarLinkViagem(veiculoId){
-  const url = `${location.origin}${location.pathname.replace("fiscal.html","viagem.html")}?data=${DATE}&v=${veiculoId}`;
+  // CMD003 seção 04 — link assinado com validade (COOP.LINK_VIAGEM_VALIDADE_HORAS)
+  // e escopo (data+veículo): ver gerarTokenViagem/validarTokenViagem em app.js.
+  const { expiraEm, assinatura } = gerarTokenViagem(DATE, veiculoId);
+  const url = `${location.origin}${location.pathname.replace("fiscal.html","viagem.html")}?data=${DATE}&v=${veiculoId}&exp=${expiraEm}&sig=${assinatura}`;
   const win = window.open("", "_blank", "width=340,height=440");
   if(!win) return toast("Permita pop-ups para ver o link/QR","stop");
   win.document.write(`<title>Link da viagem</title><body style="font-family:sans-serif;padding:16px;text-align:center">
-    <p style="font-size:13px;word-break:break-all">${esc(url)}</p><canvas id="qr"></canvas></body>`);
+    <p style="font-size:13px;word-break:break-all">${esc(url)}</p><canvas id="qr"></canvas>
+    <p style="font-size:11px;color:#666;margin-top:10px">Válido até ${new Date(expiraEm).toLocaleString("pt-BR")} — só para esta data/veículo.</p></body>`);
   win.document.close();
   QRCode.toCanvas(win.document.getElementById("qr"), url, { width:260 });
 }

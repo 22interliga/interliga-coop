@@ -47,6 +47,13 @@
     </p>
   </div>
 
+  <div class="banner security mb" style="max-width:1100px">
+    <b>Isto não é segurança de produção.</b> O prefixo (<code>COOP.COL</code>) isola dados dentro do
+    mesmo navegador/localStorage, mas qualquer pessoa com acesso ao código ou ao DevTools pode trocar
+    o prefixo e ler/escrever em outra cooperativa. Isolamento real de produção exige autenticação e
+    autorização validadas por um backend a cada leitura/escrita — o que esta demonstração não tem.
+  </div>
+
   <div class="cols">
     <div class="card a">
       <h2>🅰️ Cooperativa Candeias (real desta demo)</h2>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101826">
+<title>Acompanhar viagem · Interliga Coop</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap" style="max-width:520px">
+  <div class="page-head"><div><div class="eyebrow">Acompanhamento individual</div><h1 id="titulo">Viagem</h1></div></div>
+  <div class="banner">Link de leitura, sem login — mostra só o status desta viagem. Posição simulada, não GPS real.</div>
+  <div class="card"><div class="card-b" id="corpo">Carregando…</div></div>
+</div>
+
+<script src="config.js"></script>
+<script src="db.js"></script>
+<script src="app.js"></script>
+<script>
+(async () => {
+  await seedIfEmpty();
+  const qs = new URLSearchParams(location.search);
+  const data = qs.get("data"), veiculoId = qs.get("v");
+  if(!data || !veiculoId){ $("#corpo").innerHTML = "Link inválido."; return; }
+
+  const [fila, veiculos, pessoas] = await Promise.all([FILA.get(data), DB.all("veiculos"), DB.all("pessoas")]);
+  const row = fila.find(f=>f.veiculoId===veiculoId);
+  const v = veiculos.find(x=>x.id===veiculoId);
+  if(!row || !v){ $("#corpo").innerHTML = "Viagem não encontrada para esta data."; return; }
+
+  $("#titulo").textContent = `Veículo ${v.prefixo} — ${data.split("-").reverse().join("/")}`;
+  const finalizado = row.paradas.every(p=>p.real);
+  $("#corpo").innerHTML = `
+    <div class="list-row"><span>Motorista</span><b>${esc(nameOf(pessoas,v.motoristaId))}</b></div>
+    <div class="list-row"><span>Posição na fila</span><b>${row.filaPosicao}</b></div>
+    <div class="list-row"><span>Situação</span>${finalizado?'<span class="chip mut"><i></i>Finalizada</span>':row.paradas[0].real?'<span class="chip go"><i></i>Em viagem</span>':'<span class="chip warn"><i></i>Aguardando saída</span>'}</div>
+    <h3 class="mt">Paradas</h3>
+    ${row.paradas.map((p,pi)=>`<div class="list-row"><span>${pi+1}. ${esc(p.nome)}</span><b class="num">${p.real||p.previsto}</b></div>`).join("")}
+  `;
+})();
+</script>
+</body>
+</html>

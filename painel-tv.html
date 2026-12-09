@@ -4,57 +4,66 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101826">
-<title>COOP · Painel de Monitoramento</title>
+<title>Interliga Coop · Painel de Monitoramento</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  html,body{background:var(--ink);color:#e8eefb;height:100%}
-  .tv{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;padding:20px;height:100vh;box-sizing:border-box}
-  .tv-head{display:flex;justify-content:space-between;align-items:center;grid-column:1/3;margin-bottom:4px}
-  .tv-head h1{font-size:28px;color:#fff}
-  .tv-head .clock{font-family:var(--mono);font-size:28px;color:var(--amber);font-variant-numeric:tabular-nums}
-  .tv-col{display:flex;flex-direction:column;gap:16px;min-height:0}
-  .tv-map{flex:1;border-radius:14px;overflow:hidden;border:1px solid var(--ink-line)}
-  .tv-board{flex:1;overflow-y:auto}
-  .tv-board .board-row{font-size:15px;padding:16px}
-  .tv-board .ord{font-size:26px}
-  .tv-board .time{font-size:22px}
-  .fsBtn{position:fixed;bottom:16px;right:16px;opacity:.5}
+  html,body{background:var(--ink);color:#e8eefb;height:100%;overflow:hidden}
+  .tv{display:grid;grid-template-rows:auto auto 1fr;height:100vh;box-sizing:border-box;padding:14px 18px;gap:10px}
+  .tv-head{display:flex;justify-content:space-between;align-items:center}
+  .tv-head .brandrow{display:flex;align-items:center;gap:10px}
+  .tv-head h1{font-size:clamp(18px,2vw,28px);color:#fff;margin:0}
+  .tv-head .clock{font-family:var(--mono);font-size:clamp(18px,2vw,28px);color:var(--amber);font-variant-numeric:tabular-nums}
+  .tv-body{display:grid;grid-template-columns:3fr 2fr;gap:14px;min-height:0}
+  .tv-col{display:flex;flex-direction:column;gap:10px;min-height:0}
+  .tv-map{flex:1;border-radius:14px;overflow:hidden;border:1px solid var(--ink-line);min-height:0}
+  .tv-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+  .tv-kpis .k{background:var(--ink-2);border:1px solid var(--ink-line);border-radius:10px;padding:8px 6px;text-align:center}
+  .tv-kpis .k b{display:block;font-size:clamp(16px,1.6vw,24px);color:#fff}
+  .tv-kpis .k span{font-size:10px;color:#9fb0cc;text-transform:uppercase;letter-spacing:.3px}
+  .tv-board{flex:1;overflow-y:auto;min-height:0}
+  .tv-board .board-row{grid-template-columns:44px 1fr 80px 80px 70px 90px;font-size:clamp(11px,1vw,14px);padding:10px 14px}
+  .tv-board .ord{font-size:clamp(16px,1.6vw,22px)}
+  .tv-board .time{font-size:clamp(13px,1.2vw,18px)}
+  .tv-board .board-row.near-b{background:linear-gradient(90deg,rgba(242,169,59,.22),transparent)}
+  .fsBtn{position:fixed;bottom:12px;right:12px;opacity:.35;z-index:50}
   .fsBtn:hover{opacity:1}
-  .sim-banner{grid-column:1/3;background:#2a1f0a;color:#f2c879;border:1px solid #5a4418;border-radius:10px;padding:10px 16px;font-size:13px;font-weight:600;text-align:center}
 </style>
 </head>
 <body>
+<div class="demo-strip" style="background:#3a2a06;color:#f2c879">Demonstração — posições simuladas a partir da escala do dia. Não é rastreamento GPS real. Painel SEM autenticação: proteger o acesso antes de usar com dados reais.</div>
 <div class="tv">
   <div class="tv-head">
-    <h1>🚐 Cooperativa</h1>
+    <div class="brandrow"><h1 id="brandTitle">Interliga Coop</h1></div>
     <div class="clock" id="clock">--:--:--</div>
   </div>
-  <div class="sim-banner">⚠️ Demonstração — posições simuladas a partir da escala do dia (CMD001-B). Não é rastreamento GPS real.</div>
-
-  <div class="tv-col">
-    <div class="tv-map" id="mapaContainer"></div>
-  </div>
-  <div class="tv-col">
-    <div class="board" style="flex:1;display:flex;flex-direction:column">
-      <div class="board-h"><span>Fila de saídas — hoje</span><span class="live"><i></i>ao vivo</span></div>
-      <div class="tv-board" id="board"></div>
+  <div class="tv-kpis" id="tvKpis"></div>
+  <div class="tv-body">
+    <div class="tv-col">
+      <div class="tv-map" id="mapaContainer"></div>
+    </div>
+    <div class="tv-col">
+      <div class="board" style="flex:1;display:flex;flex-direction:column;min-height:0">
+        <div class="board-h"><span>Fila de saídas — hoje</span><span class="live"><i></i>ao vivo</span></div>
+        <div class="tv-board" id="board"></div>
+      </div>
     </div>
   </div>
 </div>
-<button class="btn ghost fsBtn" id="fsBtn">⛶ Tela cheia</button>
+<button class="btn ghost fsBtn" id="fsBtn">Tela cheia</button>
 
 <script src="config.js"></script>
 <script src="db.js"></script>
 <script src="app.js"></script>
 <script src="telemetria.js"></script>
 <script src="penalidades.js"></script>
+<script src="modalidade.js"></script>
 <script src="simulador.js"></script>
 <script src="mapa.js"></script>
 <script>
-document.title = "COOP · " + COOP.COOPERATIVA;
-document.querySelector(".tv-head h1").textContent = "🚐 " + COOP.COOPERATIVA;
+document.title = "Interliga Coop · " + COOP.COOPERATIVA;
+$("#brandTitle").textContent = COOP.COOPERATIVA;
 
 $("#fsBtn").onclick = () => {
   if(!document.fullscreenElement) document.documentElement.requestFullscreen();
@@ -63,37 +72,55 @@ $("#fsBtn").onclick = () => {
 
 setInterval(() => { $("#clock").textContent = new Date().toLocaleTimeString("pt-BR"); }, 1000);
 
-(async () => {
-  await seedIfEmpty();
-  const [veic, pes, rota] = await Promise.all([DB.all("veiculos"), DB.all("pessoas"), DB.get("rotas", COOP.ROTA_PADRAO)]);
-  const mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
-  const date = T.today();
-  await FILA.build(date, ROTA_PADRAO);
+let veic=[], pes=[], mapa=null;
 
-  async function renderBoard(){
-    const fila = (await FILA.get(date)).sort((a,b)=>a.filaPosicao-b.filaPosicao);
-    const nowM = T.now();
+async function bootTv(){
+  await seedIfEmpty();
+  [veic, pes] = await Promise.all([DB.all("veiculos"), DB.all("pessoas")]);
+  const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
+  mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
+  const date = T.today();
+  const pontoB = (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem)[COOP.PONTO_B_INDEX ?? 2];
+
+  async function renderTudo(posicoesSim){
+    const fila = (await FILA.build(date, ROTA_PADRAO)).slice().sort((a,b)=>a.filaPosicao-b.filaPosicao);
+    const linhas = montarLinhasFrota(veic, fila, pes, posicoesSim || Simulador.cacheVisual);
+    $("#tvKpis").innerHTML = frotaKpisHTML(linhas).replace('class="frota-kpis"','class="tv-kpis" id="tvKpis"');
+
+    const porVeiculo = Object.fromEntries(linhas.map(l=>[l.veiculo.id,l]));
     $("#board").innerHTML = fila.length ? fila.map(f => {
       const v = veic.find(x=>x.id===f.veiculoId) || {};
       const p0 = f.paradas[0];
-      const late = !p0.real && T.toMin(p0.previsto) < nowM - COOP.TOLERANCIA_MIN;
-      const status = p0.real ? '<span class="chip brand"><i></i>Saiu</span>'
-        : late ? '<span class="chip stop"><i></i>Atrasado</span>'
-        : '<span class="chip go"><i></i>No horário</span>';
-      return `<div class="board-row">
+      const sim = (posicoesSim||Simulador.cacheVisual)?.[f.veiculoId];
+      const pertoB = sim && sim.paradaAtualId === pontoB?.id && sim.pertoDePonto;
+      // reaproveita o MESMO status já corrigido em montarLinhasFrota (CMD002
+      // seção 11) — evita recalcular "atrasado" na mão a partir do relógio
+      // real, que é exatamente o bug de atraso indefinido antes do fim.
+      const st = STATUS_FROTA[porVeiculo[f.veiculoId]?.status] || STATUS_FROTA.aguardando;
+      const status = `<span class="chip ${st.chip}"><i></i>${st.label}</span>`;
+      const fiscal = f.paradas.some(p=>p.registros?.length) ? "Presencial" : "Automática";
+      return `<div class="board-row ${pertoB?'near-b':''}">
         <span class="ord">${f.filaPosicao}</span>
-        <div><div class="pfx">${esc(v.prefixo||"?")}</div><div class="who">${esc(nameOf(pes,v.motoristaId))}</div></div>
+        <div><div class="pfx">${esc(v.prefixo||"?")}</div><div class="who">${esc(nameOf(pes,v.motoristaId))} · ${fiscal}</div></div>
         <div class="time">${p0.previsto}<small>PREVISTO</small></div>
         <div class="time">${p0.real||"—"}<small>REAL</small></div>
+        <div class="time" style="color:${sim?.atrasoMin>0?'var(--stop)':'inherit'}">${sim?.atrasoMin>0?Math.round(sim.atrasoMin)+"m":"—"}<small>ATRASO</small></div>
         <div class="right">${status}</div>
       </div>`;
     }).join("") : `<div class="board-empty">Sem fila para hoje.</div>`;
   }
-  await renderBoard();
-  setInterval(renderBoard, 15000);
 
-  Simulador.start(date, posicoes => Mapa.atualizarFrota(mapa, posicoes));
-})();
+  await renderTudo();
+  setInterval(() => renderTudo(), 8000);
+
+  function iniciarSimulacao(){ Simulador.start(date, posicoes => { Mapa.atualizarFrota(mapa, posicoes); renderTudo(posicoes); }); }
+  iniciarSimulacao();
+
+  // auto-reconexão: se a aba ficar em segundo plano e o navegador pausar
+  // timers, reinicia o laço de simulação ao voltar o foco.
+  document.addEventListener("visibilitychange", () => { if(!document.hidden){ Simulador.stop(); iniciarSimulacao(); } });
+}
+bootTv();
 </script>
 </body>
 </html>

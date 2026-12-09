@@ -5,223 +5,138 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101826">
 <link rel="manifest" href="manifest.json">
-<title>Minha Escala</title>
+<title>Minha Escala · Interliga Coop</title>
 <link rel="stylesheet" href="styles.css">
 <style>
-  .mot-header{ background:linear-gradient(135deg, #2a3f86 0%, #1a2547 100%);color:#fff;padding:24px }
-  .mot-header h1{ margin:0;font-size:24px }
-  .mot-header .subtitle{ font-size:13px;color:#b0c4f0;margin-top:4px }
-  .tab-bar{ background:#fff;border-bottom:1px solid var(--hair);display:flex;padding:0 24px }
-  .tab{ padding:16px 24px;cursor:pointer;font-weight:600;color:#6b7683;border-bottom:3px solid transparent;transition:.2s;font-size:14px }
-  .tab:hover{ color:var(--text) }
-  .tab.active{ color:#2a3f86;border-bottom-color:#2a3f86 }
-  .content{ padding:32px }
-  .panel{ display:none }
-  .panel.active{ display:block }
-  .escala-card{ background:#fff;border:2px solid #2a3f86;border-radius:12px;padding:24px;margin-bottom:16px;text-align:center }
-  .escala-card.inativo{ border-color:var(--hair);opacity:.6 }
-  .horario-grande{ font-size:48px;font-weight:900;color:#2a3f86;display:block;margin:16px 0 }
-  .veiculo-info{ background:#f9fafb;border-radius:8px;padding:16px;margin:20px 0;font-size:13px }
-  .info-row{ display:flex;justify-content:space-between;margin:8px 0;padding:8px 0;border-bottom:1px solid var(--hair) }
-  .info-row:last-child{ border-bottom:none }
-  .info-label{ color:#6b7683;font-weight:600 }
-  .rota-paradas{ background:#f9fafb;border-radius:8px;padding:16px;margin-top:16px;font-size:13px }
-  .parada{ display:grid;grid-template-columns:40px 1fr 80px;gap:12px;padding:12px;border-bottom:1px solid var(--hair);align-items:center }
-  .parada:last-child{ border-bottom:none }
-  .parada-num{ font-weight:900;color:#2a3f86;font-size:18px }
-  .parada-nome strong{ display:block }
-  .parada-nome small{ color:#6b7683;font-size:11px;margin-top:2px }
-  .parada-hora strong{ display:block;text-align:right;color:#2a3f86;font-weight:700 }
-  .penalidade-item{ background:#fff3cd;border-radius:8px;padding:12px;margin-bottom:8px;font-size:13px;border-left:3px solid #ff9800 }
-  .escala-mes{ background:#f9fafb;border-radius:8px;padding:12px;margin-bottom:8px;font-size:13px }
-  @media(max-width:768px){
-    .content{ padding:16px }
-    .horario-grande{ font-size:36px }
-  }
+  .horario-grande{font-size:42px;font-weight:900;color:var(--brand);display:block;margin:12px 0}
+  .parada{display:grid;grid-template-columns:36px 1fr 80px;gap:10px;padding:10px 0;border-bottom:1px solid var(--hair);align-items:center}
+  .parada:last-child{border-bottom:none}
+  .parada-num{font-weight:900;color:var(--brand);font-size:16px}
 </style>
 </head>
 <body>
-<div class="mot-header">
-  <h1>🚗 Minha Escala</h1>
-  <div class="subtitle">Condução e Programação</div>
-  <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center">
-    <div style="font-size:13px;color:#b0c4f0">Logado como: <strong id="userNameTop" style="color:#fff"></strong></div>
-    <button class="btn ghost" id="logoutBtn" style="color:#b0c4f0;border-color:#b0c4f0;padding:6px 12px;font-size:12px">Sair</button>
+<div class="wrap">
+  <div class="page-head"><div><div class="eyebrow">Condução e programação</div><h1>Minha Escala</h1></div></div>
+
+  <div class="banner">Este app ainda NÃO envia sua localização real pelo celular — a posição no mapa é simulada a partir do horário. Um serviço de localização real (referência: o serviço nativo Android da Interliga Mobilidade) ainda não foi integrado aqui.</div>
+
+  <div class="tabs" id="motTabs">
+    <button class="active" data-tab="hoje">Hoje</button>
+    <button data-tab="semana">Próximos dias</button>
+    <button data-tab="penalidades">Penalidades</button>
   </div>
-</div>
 
-<div class="tab-bar">
-  <div class="tab active" data-tab="hoje">📍 Hoje</div>
-  <div class="tab" data-tab="semana">📅 Próximos Dias</div>
-  <div class="tab" data-tab="penalidades">⚠️ Penalidades</div>
-</div>
-
-<div class="content">
-
-  <!-- HOJE -->
   <div class="panel active" id="hoje">
-    <h2>Viagem de Hoje</h2>
-    
-    <div id="escalasHoje" style="max-height:600px;overflow-y:auto"></div>
+    <div id="escalasHoje"></div>
   </div>
 
-  <!-- PRÓXIMOS DIAS -->
   <div class="panel" id="semana">
-    <h2>Próximos 7 Dias</h2>
-    <div id="escalasSemana" style="max-height:600px;overflow-y:auto"></div>
+    <div id="escalasSemana"></div>
   </div>
 
-  <!-- PENALIDADES -->
   <div class="panel" id="penalidades">
-    <h2>Minhas Penalidades</h2>
-    <p style="color:#6b7683;font-size:14px">Registro de penalidades aplicadas durante as viagens.</p>
-    <div id="penalList" style="margin-top:16px;max-height:500px;overflow-y:auto"></div>
+    <div class="card"><div class="card-b" id="penalList"></div></div>
   </div>
-
 </div>
 
 <script src="config.js"></script>
 <script src="db.js"></script>
 <script src="app.js"></script>
+<script src="penalidades.js"></script>
+<script src="modalidade.js"></script>
 <script>
-requireLogin();
-const user = getUser();
-$("#userNameTop").textContent = user.nome;
+let MEUS_VEICULOS = [];
 
-// Tabs
-$$(".tab-bar .tab").forEach(tab => {
-  tab.onclick = () => {
-    $$(".tab-bar .tab").forEach(x => x.classList.remove("active"));
-    tab.classList.add("active");
-    const tabId = tab.dataset.tab;
-    $$(".panel").forEach(p => p.classList.remove("active"));
-    $(`#${tabId}`).classList.add("active");
-  };
+boot("motorista.html", async ()=>{
+  const user = getUser();
+  $$("#motTabs button").forEach(tab=>{
+    tab.onclick = () => {
+      $$("#motTabs button").forEach(x=>x.classList.remove("active"));
+      tab.classList.add("active");
+      $$(".panel").forEach(p=>p.classList.remove("active"));
+      $("#"+tab.dataset.tab).classList.add("active");
+    };
+  });
+
+  const veiculos = await DB.all("veiculos");
+  MEUS_VEICULOS = veiculos.filter(v => v.motoristaId === user.id).map(v=>v.id);
+
+  await renderHoje();
+  await renderSemana();
+  await renderPenalidades();
 });
 
-// Veículos que este motorista dirige (fila não guarda motoristaId por linha,
-// só veiculoId — por isso precisamos cruzar com o cadastro de veículos)
-const meusVeiculosIdsP = DB.all("veiculos").then(vs =>
-  vs.filter(v => v.motoristaId === user.id).map(v => v.id)
-);
+async function renderHoje(){
+  const today = T.today();
+  const fila = await FILA.build(today, ROTA_PADRAO);
+  const minhas = fila.filter(v => MEUS_VEICULOS.includes(v.veiculoId));
 
-// Load escala de hoje
-(async () => {
-  const meusVeiculosIds = await meusVeiculosIdsP;
-  const today = new Date().toISOString().split("T")[0];
-  const existente = await FILA.get(today);
-  const fila = existente.length ? existente : await FILA.build(today, ROTA_PADRAO);
-
-  const minhas = fila.filter(v => meusVeiculosIds.includes(v.veiculoId));
-
-  if(!minhas.length) {
-    $("#escalasHoje").innerHTML = `<div style="background:#f0f4ff;border-radius:8px;padding:20px;text-align:center;color:#6b7683">
-      📭 Você não tem viagens programadas para hoje.
-    </div>`;
+  if(!minhas.length){
+    $("#escalasHoje").innerHTML = `<div class="card"><div class="card-b table-empty">Você não tem viagens programadas para hoje.</div></div>`;
     return;
   }
 
   let html = "";
-  for(const escala of minhas) {
+  for(const escala of minhas){
     const veiculo = await DB.get("veiculos", escala.veiculoId);
-    const primParada = escala.paradas[0];
-    const ultParada = escala.paradas[escala.paradas.length-1];
-    
-    html += `
-      <div class="escala-card">
-        <h3 style="margin:0 0 8px 0;color:#6b7683;font-size:14px;text-transform:uppercase;letter-spacing:.5px">Veículo Escalado</h3>
-        <strong style="font-size:20px">${esc(escala.veiculoId)}</strong>
-        <br><small style="color:#6b7683">${esc(veiculo?.placa || "---")}</small>
-        
-        <div style="margin:20px 0">
-          <small style="color:#6b7683;text-transform:uppercase;letter-spacing:.5px;font-weight:700">Horário de Saída</small>
-          <span class="horario-grande">${primParada?.previsto || "---"}</span>
-        </div>
-        
-        <div style="background:#e8f5e9;border-radius:8px;padding:12px;margin:16px 0;font-size:13px;color:#2e7d32;font-weight:700">
-          ✓ Apresentar-se 15 minutos antes da saída
-        </div>
+    const p0 = escala.paradas[0];
+    const finalizado = escala.paradas.every(p=>p.real);
+    const pendenteIdx = escala.paradas.findIndex(p=>!p.real);
+    const statusTrecho = finalizado ? "Viagem finalizada"
+      : pendenteIdx === 0 ? "Aguardando saída"
+      : `Em rota — trecho fiscalizado ${pendenteIdx <= (COOP.PONTO_B_INDEX??2) ? "A→B" : "B→C"} (parada ${pendenteIdx+1}/${escala.paradas.length})`;
 
-        <div class="rota-paradas">
-          <strong style="display:block;margin-bottom:12px;text-align:left">Rota Completa:</strong>
-          ${escala.paradas.map((p, pi) => `
-            <div class="parada">
-              <div class="parada-num">${pi+1}</div>
-              <div class="parada-nome">
-                <strong>${esc(p.nome)}</strong>
-                <small>${pi === 0 ? "Saída" : pi === escala.paradas.length-1 ? "Destino" : "Parada"}</small>
-              </div>
-              <div class="parada-hora">
-                <strong>${p.previsto}</strong>
-              </div>
-            </div>
-          `).join("")}
-        </div>
-
-        <div style="margin-top:16px;padding:16px;background:#f0f4ff;border-radius:8px;font-size:12px;color:#6b7683">
-          <strong>Status Atual:</strong> ${escala.status || "Aguardando saída"}
-        </div>
+    html += `<div class="card mb">
+      <div class="card-h"><h3>Veículo ${esc(veiculo?.prefixo||escala.veiculoId)}</h3><span class="chip brand"><i></i>posição ${escala.filaPosicao} na fila</span></div>
+      <div class="card-b">
+        <div class="muted">${esc(veiculo?.placa||"—")} · ${esc(veiculo?.modelo||"")}</div>
+        <span class="horario-grande">${p0.previsto}</span>
+        <div class="hint">Apresente-se 15 minutos antes da saída.</div>
+        ${!p0.real ? `<button class="btn primary mt" data-iniciar="${escala.veiculoId}">Iniciar viagem (saída agora)</button>` : ""}
+        <div class="banner mt" style="margin-bottom:0">${esc(statusTrecho)}</div>
+        <div class="mt">${escala.paradas.map((p,pi)=>`<div class="parada">
+          <div class="parada-num">${pi+1}</div>
+          <div><b>${esc(p.nome)}</b><div class="muted" style="font-size:11px">${pi===0?"Saída":pi===escala.paradas.length-1?"Destino":"Parada"}</div></div>
+          <div class="right"><b>${p.real||p.previsto}</b></div>
+        </div>`).join("")}</div>
       </div>
-    `;
+    </div>`;
   }
-  
   $("#escalasHoje").innerHTML = html;
-})();
 
-// Próximos 7 dias
-(async () => {
-  const meusVeiculosIds = await meusVeiculosIdsP;
-  const today = new Date();
-  const semana = [];
+  $$("#escalasHoje [data-iniciar]").forEach(btn=>{
+    btn.onclick = async () => {
+      const r = await Modalidade.liberarSaida(T.today(), btn.dataset.iniciar, { motivo:"Iniciado pelo motorista", responsavelId:getUser().id });
+      if(r.ok) toast("Viagem iniciada às "+r.registro.horario); else if(r.jaLiberado) toast("Viagem já tinha sido iniciada às "+r.horario,"warn");
+      await renderHoje();
+    };
+  });
+}
 
-  for(let i = 1; i <= 7; i++) {
-    const date = new Date(today);
-    date.setDate(date.getDate() + i);
-    semana.push(date.toISOString().split("T")[0]);
-  }
-
+async function renderSemana(){
+  const hoje = new Date();
   let html = "";
-  for(const dateStr of semana) {
-    const existente = await FILA.get(dateStr);
-    const fila = existente.length ? existente : await FILA.build(dateStr, ROTA_PADRAO);
-    const minhas = fila.filter(v => meusVeiculosIds.includes(v.veiculoId));
-    
-    const dataObj = new Date(dateStr+"T12:00:00");
-    const dia = dataObj.toLocaleDateString("pt-BR", {weekday: "long", month: "long", day: "numeric"});
-    
-    html += `<h3 style="margin-top:24px;margin-bottom:12px;color:#2a3f86">${dia}</h3>`;
-    
-    if(minhas.length === 0) {
-      html += `<div class="escala-mes" style="color:#6b7683">Nenhuma escala programada</div>`;
-    } else {
-      html += minhas.map(e => {
-        const prim = e.paradas[0];
-        return `<div class="escala-mes">
-          <strong>${esc(e.veiculoId)}</strong> · Saída: <strong>${prim?.previsto || "---"}</strong>
-        </div>`;
-      }).join("");
-    }
+  for(let i=1;i<=7;i++){
+    const d = new Date(hoje); d.setDate(d.getDate()+i);
+    const dateStr = d.toISOString().split("T")[0];
+    const fila = await FILA.build(dateStr, ROTA_PADRAO);
+    const minhas = fila.filter(v => MEUS_VEICULOS.includes(v.veiculoId));
+    const label = new Date(dateStr+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"long",month:"long",day:"numeric"});
+    html += `<h3 class="mt">${label}</h3>`;
+    html += minhas.length
+      ? minhas.map(e=>`<div class="list-row"><span><b>${esc(e.veiculoId)}</b></span><b class="num">${e.paradas[0]?.previsto||"—"}</b></div>`).join("")
+      : `<div class="table-empty">Nenhuma escala programada.</div>`;
   }
-  
   $("#escalasSemana").innerHTML = html;
-})();
+}
 
-// Penalidades
-(async () => {
-  const meusVeiculosIds = await meusVeiculosIdsP;
+async function renderPenalidades(){
   const todas = await DB.all("penalidades");
-  const minhas = todas.filter(p => meusVeiculosIds.includes(p.veiculoId));
-  
-  $("#penalList").innerHTML = minhas.map(p => 
-    `<div class="penalidade-item">
-      <strong>${esc(p.veiculoId || "---")}</strong> · ${esc(p.motivo)}<br>
-      <small>Posições: ${p.posicoes} · ${new Date(p.ts).toLocaleString("pt-BR")}</small>
-    </div>`
-  ).join("") || "<p style='color:#6b7683'>Nenhuma penalidade registrada.</p>";
-})();
-
-// Logout
-$("#logoutBtn").onclick = () => { logout(); location.href = "login.html"; };
+  const minhas = todas.filter(p => MEUS_VEICULOS.includes(p.veiculoId));
+  $("#penalList").innerHTML = minhas.length ? minhas.map(p=>`<div class="list-row" style="display:block;padding:12px 0">
+    <b>${esc(p.veiculoId)}</b> · ${esc(p.motivo)}<br><span class="muted" style="font-size:12px">Posições: ${p.posicoes} · ${new Date(p.ts).toLocaleString("pt-BR")}</span>
+  </div>`).join("") : `<div class="table-empty">Nenhuma penalidade registrada.</div>`;
+}
 </script>
 </body>
 </html>

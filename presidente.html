@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101826">
+<link rel="manifest" href="manifest.json">
+<title>Painel Presidencial · Cooperativa</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="page-head">
+    <div><div class="eyebrow">Visão executiva</div><h1>Painel Presidencial</h1></div>
+    <div class="btn-row">
+      <a class="btn ghost" href="painel-tv.html" target="_blank">📺 Painel de TV</a>
+      <a class="btn ghost" href="simulacao-comercial.html">📈 Simulação Comercial</a>
+    </div>
+  </div>
+
+  <div class="grid g-4 mb">
+    <div class="card stat accent"><div class="k">Frota ativa</div><div class="v" id="kFrota">0</div><div class="sub">veículos cadastrados</div></div>
+    <div class="card stat accent"><div class="k">Em viagem agora</div><div class="v" id="kEmViagem">0</div><div class="sub">simulação de telemetria</div></div>
+    <div class="card stat accent"><div class="k">Atraso médio hoje</div><div class="v" id="kAtraso">—</div><div class="sub">entre veículos em rota</div></div>
+    <div class="card stat accent"><div class="k">Penalidades hoje</div><div class="v" id="kPenal">0</div><div class="sub">fiscal + telemetria automática</div></div>
+  </div>
+
+  <div class="card mb">
+    <div class="card-h"><h3>Mapa Operacional — Candeias ↔ Madre de Deus</h3>
+      <div class="btn-row">
+        <button class="btn sm" id="simStartBtn">▶️ Iniciar simulação</button>
+        <button class="btn ghost sm" id="simStopBtn" style="display:none">⏸️ Parar</button>
+      </div>
+    </div>
+    <div class="card-b">
+      <div class="banner">⚠️ Posição <b>simulada</b> a partir da escala do dia — ainda não há app de motorista enviando GPS real.</div>
+      <div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div>
+    </div>
+  </div>
+
+  <div class="board mb">
+    <div class="board-h"><span>Fila de saídas de hoje</span><span class="live"><i></i>ao vivo</span></div>
+    <div id="board"></div>
+  </div>
+
+  <div class="grid g-2">
+    <div class="card">
+      <div class="card-h"><h3>Financeiro — resumo</h3></div>
+      <div class="card-b" id="resumoFin"></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>Isolamento de dados</h3></div>
+      <div class="card-b">
+        <p class="hint">Todos os dados desta cooperativa ficam sob o prefixo <code id="coopPrefix"></code> — nenhuma outra cooperativa cadastrada no mesmo sistema consegue ler ou escrever nessas chaves (ver <code>config.js</code> → <code>COOP.COL</code>).</p>
+        <p style="margin-top:8px"><a href="isolamento.html" class="btn ghost" style="font-size:12px;padding:6px 10px">🔒 Ver prova ao vivo com 2 cooperativas</a></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="db.js"></script>
+<script src="app.js"></script>
+<script src="telemetria.js"></script>
+<script src="penalidades.js"></script>
+<script src="simulador.js"></script>
+<script src="mapa.js"></script>
+<script>
+let VEIC=[], PES=[];
+
+boot("presidente.html", async ()=>{
+  requireLogin();
+  const user = getUser();
+  if(!["Presidente","Administrador"].includes(user.tipo)) { toast("Acesso restrito à presidência","stop"); logout(); return; }
+
+  $("#coopPrefix").textContent = COOP.COL;
+  [VEIC, PES] = await Promise.all([DB.all("veiculos"), DB.all("pessoas")]);
+  $("#kFrota").textContent = VEIC.filter(v=>v.situacao==="Ativo").length;
+
+  const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
+  const mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
+  const date = T.today();
+  await renderBoard(date);
+  await renderFinanceiro();
+  await renderPenalidadesHoje(date);
+
+  $("#simStartBtn").onclick = async () => {
+    await FILA.build(date, ROTA_PADRAO);
+    Simulador.start(date, posicoes => {
+      Mapa.atualizarFrota(mapa, posicoes);
+      const emViagem = Object.values(posicoes).filter(p=>p.status==="em-viagem");
+      $("#kEmViagem").textContent = emViagem.length;
+      const atrasos = Object.values(posicoes).filter(p=>p.atrasoMin>0).map(p=>p.atrasoMin);
+      $("#kAtraso").textContent = atrasos.length ? Math.round(atrasos.reduce((a,b)=>a+b,0)/atrasos.length)+"min" : "0min";
+      renderPenalidadesHoje(date);
+    });
+    $("#simStartBtn").style.display="none"; $("#simStopBtn").style.display="inline-flex";
+  };
+  $("#simStopBtn").onclick = () => { Simulador.stop(); $("#simStartBtn").style.display="inline-flex"; $("#simStopBtn").style.display="none"; };
+});
+
+async function renderBoard(date){
+  const fila = (await FILA.get(date)).sort((a,b)=>a.filaPosicao-b.filaPosicao);
+  const nowM = T.now();
+  $("#board").innerHTML = fila.length ? fila.map(f => {
+    const v = VEIC.find(x=>x.id===f.veiculoId) || {};
+    const p0 = f.paradas[0];
+    const late = !p0.real && T.toMin(p0.previsto) < nowM - COOP.TOLERANCIA_MIN;
+    const status = p0.real ? '<span class="chip brand"><i></i>Saiu</span>'
+      : late ? '<span class="chip stop"><i></i>Atrasado</span>'
+      : '<span class="chip go"><i></i>No horário</span>';
+    return `<div class="board-row">
+      <span class="ord">${f.filaPosicao}</span>
+      <div><div class="pfx">${esc(v.prefixo||"?")}</div><div class="who">${esc(v.modelo||"")} · ${esc(nameOf(PES,v.motoristaId))}</div></div>
+      <div class="time">${p0.previsto}<small>PREVISTO</small></div>
+      <div class="time">${p0.real||"—"}<small>REAL</small></div>
+      <div class="right">${status}</div>
+    </div>`;
+  }).join("") : `<div class="board-empty">Sem fila para ${date}.</div>`;
+}
+
+async function renderFinanceiro(){
+  const [fin, cobr] = await Promise.all([DB.all("financeiro"), DB.all("cobrancas")]);
+  const entradas = fin.reduce((s,f)=>s+Number(f.valor||0),0);
+  const emAberto = cobr.filter(c=>c.situacao!=="Quitado"&&c.situacao!=="Paga").reduce((s,c)=>s+Number(c.valor||0),0);
+  $("#resumoFin").innerHTML = `
+    <div class="list-row"><span>Receita registrada</span><b class="num">${money(entradas)}</b></div>
+    <div class="list-row"><span>Cobranças em aberto</span><b class="num">${money(emAberto)}</b></div>
+    <div class="list-row"><span>Proprietários</span><b class="num">${PES.filter(p=>p.tipo==="Proprietário").length}</b></div>`;
+}
+
+async function renderPenalidadesHoje(date){
+  const pens = (await DB.all("penalidades")).filter(p=>p.data===date);
+  $("#kPenal").textContent = pens.length;
+}
+</script>
+</body>
+</html>

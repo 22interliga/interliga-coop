@@ -1,0 +1,219 @@
+/* ============================================================
+   SIMULADOR — motor de telemetria simulada (CMD001-B).
+
+   ⚠️ Posição SIMULADA, nunca GPS real. Toda amostra sai com
+   origem:'simulacao', o que faz Telemetria.classificarLocalizacao
+   (política aprovada no CMD001-A) devolver sempre 'simulacao' —
+   por design, pra nunca poder ser confundida com rastreamento real
+   validado. Antes de qualquer app de motorista enviar coordenadas
+   reais, este arquivo não deve ser usado para decidir nada
+   operacional sozinho.
+
+   A posição é uma função pura do horário (agora) contra a escala
+   (fila do dia) e as coordenadas da rota — por isso todas as abas
+   abertas (admin, presidencial, operação, TV, proprietário) chegam
+   ao mesmo resultado no mesmo instante, sem precisar de um servidor
+   real por trás. Cada aba grava amostras no DB (localStorage/Firestore,
+   conforme config.js) na cadência adaptativa aprovada
+   (Telemetria.intervaloEnvioMs), simulando o que seria o envio real
+   do app do motorista — isso é o que alimenta a fiscalização digital
+   automática (penalidades.js).
+   ============================================================ */
+(function(){
+  const R_TERRA_KM = 6371;
+  function haversineKm(a,b){
+    const toRad = d => d*Math.PI/180;
+    const dLat = toRad(b.lat-a.lat), dLng = toRad(b.lng-a.lng);
+    const s = Math.sin(dLat/2)**2 + Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.sin(dLng/2)**2;
+    return 2*R_TERRA_KM*Math.asin(Math.sqrt(s));
+  }
+  function lerp(a,b,f){ return a+(b-a)*f; }
+
+  function horaEpoch(dateStr, hhmm){
+    const [h,m] = String(hhmm||"00:00").split(":").map(Number);
+    const d = new Date(dateStr+"T00:00:00");
+    d.setHours(h, m, 0, 0);
+    return d.getTime();
+  }
+
+  // Posição pura: dado o estado da fila (previsto/real de cada parada) e a
+  // rota com coordenadas, devolve onde o veículo "está" agora, sem efeitos
+  // colaterais e sem depender de nenhuma amostra anterior salva.
+  //
+  // Regra: na ausência de check-in do fiscal (parada.real), assume que o
+  // veículo está seguindo o horário previsto — é exatamente isso que GPS real
+  // mostraria por padrão. `real`, quando existe, é a correção oficial do
+  // fiscal e vale mais que o previsto a partir daquele ponto. Sem isso, o
+  // veículo ficava preso em "aguardando" pra sempre até alguém dar baixa
+  // manual, mesmo com a simulação de telemetria ativa.
+  //
+  // Os horários efetivos (tempos) propagam o atraso/adiantamento do último
+  // check-in real para as paradas seguintes ainda não confirmadas (preserva
+  // o espaçamento original entre elas) e nunca retrocedem em relação à
+  // parada anterior — sem isso, um atraso grande registrado pelo fiscal numa
+  // parada cedo fazia os `previsto` (menores) das paradas seguintes parecerem
+  // todos já ultrapassados, e o veículo pulava direto para "finalizado".
+  function posicao(dateStr, filaRow, rotaParadasCoords, agoraMs){
+    const ps = filaRow.paradas;
+    let desvioMs = 0, pisoAnterior = -Infinity;
+    const tempos = ps.map(p => {
+      let t;
+      if(p.real){
+        const realMs = horaEpoch(dateStr, p.real);
+        desvioMs = realMs - horaEpoch(dateStr, p.previsto);
+        t = realMs;
+      } else {
+        t = horaEpoch(dateStr, p.previsto) + desvioMs;
+      }
+      t = Math.max(t, pisoAnterior);
+      pisoAnterior = t;
+      return t;
+    });
+
+    let idx = -1;
+    for(let i=0;i<tempos.length;i++){ if(agoraMs >= tempos[i]) idx = i; else break; }
+
+    if(idx === tempos.length-1){
+      const last = rotaParadasCoords[rotaParadasCoords.length-1];
+      return { lat:last.lat, lng:last.lng, status:"finalizado", pertoDePonto:false,
+        emMovimento:false, atrasoMin:0, velocidadeKmh:0, paradaAtualId:last.id, fracao:1 };
+    }
+
+    if(idx === -1){
+      const origem = rotaParadasCoords[0];
+      return { lat:origem.lat, lng:origem.lng, status:"aguardando",
+        pertoDePonto:true, emMovimento:false, atrasoMin:0, velocidadeKmh:0,
+        paradaAtualId:origem.id, fracao:0 };
+    }
+
+    const de = rotaParadasCoords[idx];
+    const para = rotaParadasCoords[idx+1];
+    const tDe = tempos[idx], tPara = tempos[idx+1];
+    const duracaoMs = Math.max(1, tPara - tDe);
+    const raw = (agoraMs - tDe) / duracaoMs;
+    const fracao = Math.min(1, Math.max(0, raw));
+
+    // Atraso projetado para a PRÓXIMA parada: quando um check-in real
+    // anterior empurrou o horário efetivo de chegada em "para" (tPara) para
+    // depois do previsto original daquela parada, isso é o atraso que a
+    // fiscalização digital deve detectar — mesmo com o veículo ainda a
+    // caminho, antes de realmente chegar lá. Sem nenhum atraso real
+    // registrado, tPara === previsto original e atrasoMin fica em 0.
+    const previstoOriginalPara = horaEpoch(dateStr, ps[idx+1].previsto);
+    const atrasoMin = Math.max(0, (tPara - previstoOriginalPara) / 60000);
+
+    // leve ruído determinístico (não aleatório de verdade) só pra a linha
+    // não parecer um traçado perfeitamente reto — mesma fração = mesmo ruído
+    // em qualquer aba, então continua consistente entre painéis.
+    const seed = Math.sin(filaRow.veiculoId.length*999 + Math.round(fracao*1000)) * 0.0006;
+
+    const distKm = haversineKm(de, para);
+    const velocidadeKmh = duracaoMs>0 ? Math.round((distKm/(duracaoMs/3600000))*10)/10 : 0;
+
+    return {
+      lat: lerp(de.lat, para.lat, fracao) + seed,
+      lng: lerp(de.lng, para.lng, fracao) + seed,
+      status: "em-viagem", pertoDePonto: fracao > 0.85 || fracao < 0.12,
+      emMovimento: fracao > 0 && fracao < 1, atrasoMin, velocidadeKmh,
+      paradaAtualId: para.id, fracao,
+    };
+  }
+
+  const proximaGravacao = {};   // veiculoId -> timestamp da próxima amostra a persistir
+  const cacheVisual = {};       // veiculoId -> última posição calculada (p/ leitura síncrona)
+
+  // CMD001-B: numa demo longa, telemetria_<data> cresce indefinidamente no
+  // localStorage (1 linha por veículo a cada 5-45s). Aparamos para as N
+  // amostras mais recentes sempre que passa do teto.
+  const TETO_TELEMETRIA = 1500;
+  async function aparar(col){
+    const arr = await DB.all(col);
+    if(arr.length <= TETO_TELEMETRIA) return;
+    arr.sort((a,b)=>a.ts-b.ts);
+    await DB.setAll(col, arr.slice(-TETO_TELEMETRIA));
+  }
+
+  async function tick(dateStr){
+    const [fila, rota, veiculos] = await Promise.all([
+      FILA.get(dateStr).then(f => f.length ? f : FILA.build(dateStr, ROTA_PADRAO)),
+      DB.get("rotas", COOP.ROTA_PADRAO),
+      DB.all("veiculos"),
+    ]);
+    if(!rota) return {};
+    const coords = (rota.paradas||[]).slice().sort((a,b)=>a.ordem-b.ordem);
+    const agora = Date.now();
+
+    for(const row of fila){
+      const v = veiculos.find(x => x.id === row.veiculoId);
+      if(!v || v.situacao !== "Ativo") continue;
+
+      const pos = posicao(dateStr, row, coords, agora);
+      cacheVisual[row.veiculoId] = { ...pos, veiculoId: row.veiculoId, prefixo: v.prefixo, atualizadaEm: agora };
+
+      const proxima = proximaGravacao[row.veiculoId] || 0;
+      if(agora < proxima) continue;
+
+      const sessao = { perfil:"motorista", cooperativaId:"coop", motoristaId: v.motoristaId };
+      const viagem = {
+        ativa: pos.status !== "finalizado", cooperativaId:"coop", motoristaId: v.motoristaId,
+        inicioAutorizado: horaEpoch(dateStr, row.paradas[0].previsto) - 15*60000,
+        fimAutorizado: horaEpoch(dateStr, row.paradas[row.paradas.length-1].previsto) + 60*60000,
+      };
+      if(!v.motoristaId || !Telemetria.autorizarColeta({ sessao, viagem, agora })) continue;
+
+      const amostra = {
+        id: DB.uid(), veiculoId: v.id, cooperativaId: "coop", data: dateStr,
+        lat: pos.lat, lng: pos.lng, velocidadeKmh: pos.velocidadeKmh,
+        paradaAtualId: pos.paradaAtualId, atrasoMin: Math.round(pos.atrasoMin*10)/10,
+        origem: "simulacao", capturadaEm: agora, recebidaEm: agora, ts: agora,
+      };
+      await DB.put("telemetria_" + dateStr, amostra);
+      await DB.put("telemetria_live", { ...amostra, id: v.id }); // 1 linha por veículo, leitura rápida
+      await aparar("telemetria_" + dateStr);
+
+      if(pos.atrasoMin > 0){
+        await Penalidades.aplicarSeNecessario({
+          dateStr, veiculoId: v.id, paradaId: pos.paradaAtualId, atrasoMin: pos.atrasoMin,
+          motivo: `Atraso de ${Math.round(pos.atrasoMin)}min detectado via telemetria (simulada) na parada ${pos.paradaAtualId}`,
+          origem: "telemetria-automatica",
+        });
+      }
+
+      proximaGravacao[row.veiculoId] = agora + Telemetria.intervaloEnvioMs(pos);
+    }
+    return cacheVisual;
+  }
+
+  // Garante que a demonstração sempre mostre veículos em movimento, não
+  // importa a hora em que for aberta: se a janela autorizada da escala real
+  // de hoje (C.PRIMEIRA_SAIDA fixo) já passou inteira, reconstrói a fila do
+  // dia ancorada em "agora - 2min" só para fins de demonstração. Se a janela
+  // real ainda está ativa (ex.: testando de manhã, perto do horário real),
+  // a escala real não é tocada.
+  async function ancorarDemoSeNecessario(dateStr){
+    const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
+    let fila = await FILA.get(dateStr);
+    if(!fila.length) fila = await FILA.build(dateStr, COOP.ROTA_PADRAO);
+    const agora = Date.now();
+    const aindaValida = fila.some(f => {
+      const inicio = horaEpoch(dateStr, f.paradas[0].previsto) - 15*60000;
+      const fim = horaEpoch(dateStr, f.paradas[f.paradas.length-1].previsto) + 60*60000;
+      return agora >= inicio && agora < fim;
+    });
+    if(!aindaValida){
+      await FILA.build(dateStr, COOP.ROTA_PADRAO, T.now()-2);
+    }
+  }
+
+  let handle = null;
+  function start(dateStr, onUpdate){
+    stop();
+    const loop = async () => { const c = await tick(dateStr); if(onUpdate) onUpdate(c); };
+    ancorarDemoSeNecessario(dateStr).then(loop);
+    handle = setInterval(loop, 4000);
+    return { stop };
+  }
+  function stop(){ if(handle){ clearInterval(handle); handle = null; } }
+
+  window.Simulador = { posicao, horaEpoch, haversineKm, tick, start, stop, cacheVisual };
+})();

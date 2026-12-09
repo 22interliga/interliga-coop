@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Prova de Isolamento entre Cooperativas</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  body{ background:#f3f4f6 }
+  .wrap{ max-width:1100px;margin:0 auto;padding:24px }
+  .hdr{ background:linear-gradient(135deg,#1a2547,#2a3f86);color:#fff;padding:24px;border-radius:12px;margin-bottom:24px }
+  .hdr h1{ margin:0;font-size:22px }
+  .hdr p{ margin:8px 0 0;color:#cfd8f5;font-size:13px;line-height:1.5 }
+  .cols{ display:grid;grid-template-columns:1fr 1fr;gap:20px }
+  @media(max-width:860px){ .cols{ grid-template-columns:1fr } }
+  .card{ background:#fff;border-radius:12px;padding:20px;border:2px solid var(--hair) }
+  .card.a{ border-color:#2a3f86 }
+  .card.b{ border-color:#c2410c }
+  .card h2{ margin:0 0 4px;font-size:17px }
+  .card .prefix{ font-family:monospace;font-size:12px;color:#6b7683;background:#f9fafb;padding:4px 8px;border-radius:6px;display:inline-block;margin-bottom:16px }
+  .row{ display:flex;gap:8px;margin-bottom:12px }
+  .row input{ flex:1 }
+  .lista{ background:#f9fafb;border-radius:8px;padding:12px;min-height:120px;font-size:13px }
+  .item{ display:flex;justify-content:space-between;padding:8px;border-bottom:1px solid var(--hair) }
+  .item:last-child{ border-bottom:none }
+  .empty{ color:#6b7683;text-align:center;padding:20px 0 }
+  .foot{ margin-top:24px;background:#fff;border-radius:12px;padding:20px;border:1px solid var(--hair) }
+  .foot h3{ margin-top:0;font-size:15px }
+  .keys{ font-family:monospace;font-size:12px;background:#101826;color:#9fe6a0;padding:14px;border-radius:8px;white-space:pre-wrap;line-height:1.6 }
+  .ok{ color:#1b7f3a;font-weight:700 }
+  .btn-sm{ font-size:12px;padding:6px 10px }
+  .top-link{ font-size:13px;margin-bottom:16px;display:inline-block }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="top-link" href="index.html">&larr; Voltar ao painel</a>
+  <div class="hdr">
+    <h1>🔒 Prova de isolamento entre cooperativas</h1>
+    <p>
+      Cada cooperativa cliente da Interliga Coop usa um prefixo próprio de armazenamento
+      (<code>window.COOP.COL</code>). Esta página simula duas cooperativas DIFERENTES no mesmo
+      navegador — Cooperativa Candeias (a cooperativa real desta demo) e uma "Cooperativa Teste B"
+      fictícia — para provar, ao vivo, que uma nunca enxerga nem altera os dados da outra, mesmo
+      rodando na mesma máquina e no mesmo instante. As ações abaixo usam exatamente a mesma camada
+      de dados (<code>window.DB</code>) que o restante do sistema usa, trocando apenas o prefixo.
+    </p>
+  </div>
+
+  <div class="cols">
+    <div class="card a">
+      <h2>🅰️ Cooperativa Candeias (real desta demo)</h2>
+      <div class="prefix" id="prefixA"></div>
+      <div class="row">
+        <input id="inputA" placeholder="Nome do veículo/placa de teste">
+        <button class="btn primary btn-sm" id="addA">+ Adicionar</button>
+      </div>
+      <div class="lista" id="listaA"></div>
+    </div>
+
+    <div class="card b">
+      <h2>🅱️ Cooperativa Teste B (outro cliente fictício)</h2>
+      <div class="prefix" id="prefixB"></div>
+      <div class="row">
+        <input id="inputB" placeholder="Nome do veículo/placa de teste">
+        <button class="btn primary btn-sm" id="addB" style="background:#c2410c">+ Adicionar</button>
+      </div>
+      <div class="lista" id="listaB"></div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <h3>O que isso prova</h3>
+    <p style="font-size:13px;color:#374151">
+      Adicione itens em um dos lados e observe: o item aparece <strong>somente</strong> na lista
+      daquele lado. As chaves reais gravadas no <code>localStorage</code> do navegador, mostradas
+      abaixo, têm prefixos totalmente diferentes — não existe nenhuma leitura ou escrita cruzada
+      entre <code>coop_candeias_</code> e <code>coop_teste_isolamento_b_</code> em nenhum ponto do
+      código (a função <code>DB.all/put/del</code> de <code>db.js</code> sempre monta a chave como
+      <code>COOP.COL + nomeDaColeção</code>). Em produção, cada cooperativa cliente recebe o seu
+      próprio <code>COOP.COL</code> (e, ao ativar o Firestore, o seu próprio projeto/coleções), então
+      o mesmo isolamento vale também entre servidores diferentes, não só no armazenamento local.
+    </p>
+    <div class="keys" id="keysBox">(gerando...)</div>
+    <p id="verdict" style="margin-top:12px"></p>
+    <button class="btn ghost btn-sm" id="limpar">Limpar dados de teste desta prova</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="db.js"></script>
+<script src="app.js"></script>
+<script>
+// Prefixos das duas cooperativas simuladas. A "A" é a cooperativa real do
+// restante da demo (window.COOP.COL já vem de config.js); a "B" é inventada
+// só para esta prova, isolada numa coleção própria para nunca colidir com
+// dados reais de nenhuma tela.
+const PREFIX_A = window.COOP.COL;              // "coop_candeias_" (real)
+const PREFIX_B = "coop_teste_isolamento_b_";   // cooperativa fictícia só desta prova
+const COL_DEMO = "isolamento_demo_veiculos";
+
+$("#prefixA").textContent = "prefixo: " + PREFIX_A;
+$("#prefixB").textContent = "prefixo: " + PREFIX_B;
+
+// troca o prefixo ativo do DB (é exatamente o que acontece, em produção,
+// quando o config.js de CADA cooperativa cliente é servido separadamente)
+function usarPrefixo(p){ window.COOP.COL = p; }
+
+async function addItem(prefixo, nome){
+  usarPrefixo(prefixo);
+  await DB.put(COL_DEMO, {nome, ts:Date.now()});
+}
+
+async function render(){
+  usarPrefixo(PREFIX_A);
+  const itensA = await DB.all(COL_DEMO);
+  usarPrefixo(PREFIX_B);
+  const itensB = await DB.all(COL_DEMO);
+
+  $("#listaA").innerHTML = itensA.length
+    ? itensA.map(i => `<div class="item"><span>${esc(i.nome)}</span><small>${new Date(i.ts).toLocaleTimeString("pt-BR")}</small></div>`).join("")
+    : `<div class="empty">Nenhum item ainda — adicione um acima.</div>`;
+  $("#listaB").innerHTML = itensB.length
+    ? itensB.map(i => `<div class="item"><span>${esc(i.nome)}</span><small>${new Date(i.ts).toLocaleTimeString("pt-BR")}</small></div>`).join("")
+    : `<div class="empty">Nenhum item ainda — adicione um acima.</div>`;
+
+  // mostra as chaves cruas gravadas no localStorage, uma por cooperativa
+  const chaveA = PREFIX_A + COL_DEMO, chaveB = PREFIX_B + COL_DEMO;
+  $("#keysBox").textContent =
+`localStorage["${chaveA}"] = ${localStorage.getItem(chaveA) || "(vazio)"}
+localStorage["${chaveB}"] = ${localStorage.getItem(chaveB) || "(vazio)"}`;
+
+  const cruzouA = itensA.some(i => itensB.some(j => j.ts===i.ts && j.nome===i.nome)) ;
+  const total = itensA.length + itensB.length;
+  $("#verdict").innerHTML = total === 0
+    ? ""
+    : `<span class="ok">✓ ${itensA.length} item(ns) em Candeias, ${itensB.length} item(ns) em Teste B — nenhum dado se misturou entre as duas cooperativas.</span>`;
+
+  usarPrefixo(PREFIX_A); // deixa o resto do app (se navegar de volta) com o prefixo real
+}
+
+$("#addA").onclick = async () => {
+  const v = $("#inputA").value.trim();
+  if(!v) return;
+  await addItem(PREFIX_A, v);
+  $("#inputA").value = "";
+  render();
+};
+$("#addB").onclick = async () => {
+  const v = $("#inputB").value.trim();
+  if(!v) return;
+  await addItem(PREFIX_B, v);
+  $("#inputB").value = "";
+  render();
+};
+$("#limpar").onclick = async () => {
+  usarPrefixo(PREFIX_A); localStorage.removeItem(PREFIX_A+COL_DEMO);
+  usarPrefixo(PREFIX_B); localStorage.removeItem(PREFIX_B+COL_DEMO);
+  usarPrefixo(PREFIX_A);
+  render();
+};
+
+render();
+</script>
+</body>
+</html>

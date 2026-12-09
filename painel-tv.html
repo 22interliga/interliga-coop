@@ -78,7 +78,7 @@ async function bootTv(){
   await seedIfEmpty();
   [veic, pes] = await Promise.all([DB.all("veiculos"), DB.all("pessoas")]);
   const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
-  mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
+  mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);
   const date = T.today();
   const pontoB = (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem)[COOP.PONTO_B_INDEX ?? 2];
 

@@ -242,7 +242,7 @@ function renderFila(fila){
 async function initMapaOp(){
   if(!mapaOp){
     const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
-    mapaOp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
+    mapaOp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);
   }
   await renderFrota();
   $("#simStartBtn").onclick = async () => {
@@ -262,9 +262,12 @@ async function renderFrota(posicoesSim){
   $("#frotaLegenda").innerHTML = frotaLegendaHTML();
   $("#frotaTable").innerHTML = frotaTabelaHTML(linhas, $("#filtroStatus").value);
   $$("#frotaTable [data-veiculo]").forEach(tr=>{
-    tr.onclick = () => {
-      const l = linhas.find(x=>x.veiculo.id===tr.dataset.veiculo);
-      const sim = (posicoesSim||Simulador.cacheVisual)?.[tr.dataset.veiculo];
+    tr.onclick = () => abrirFichaVeiculo(tr.dataset.veiculo, VEIC, PES);
+  });
+  $$("#frotaTable [data-mapa]").forEach(btn=>{
+    btn.onclick = e => {
+      e.stopPropagation();
+      const sim = (posicoesSim||Simulador.cacheVisual)?.[btn.dataset.mapa];
       if(mapaOp && sim) mapaOp.panTo([sim.lat, sim.lng]);
       else toast("Sem posição ao vivo — inicie a simulação para centralizar no mapa","warn");
     };

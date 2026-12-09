@@ -203,6 +203,14 @@ h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
 .table .num{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .table-empty{padding:26px;text-align:center;color:var(--muted)}
 
+/* ---------- Ocultar valores (CMD003 seção 02/07) ---------- */
+.moneyval{transition:filter .15s}
+.valores-ocultos .moneyval{filter:blur(6px);user-select:none}
+.toggle-valores{background:transparent;border:1px solid var(--hair);border-radius:8px;
+  padding:5px 10px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;
+  display:inline-flex;align-items:center;gap:5px}
+.toggle-valores:hover{background:#f4f5f7}
+
 /* ---------- Tabs ---------- */
 /* CMD002: index.html/operacao.html/motorista.html/proprietario.html alternam
    o conteúdo das abas via classList "active" em vez do style.display inline

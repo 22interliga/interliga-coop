@@ -47,7 +47,7 @@
 
   <div class="grid g-2">
     <div class="card">
-      <div class="card-h"><h3>Financeiro — resumo</h3></div>
+      <div class="card-h"><h3>Financeiro — resumo</h3><div id="toggleValoresFin"></div></div>
       <div class="card-b" id="resumoFin"></div>
     </div>
     <div class="card">
@@ -89,7 +89,7 @@ boot("presidente.html", async ()=>{
   $("#kFrota").textContent = VEIC.filter(v=>v.situacao==="Ativo").length;
 
   const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
-  const mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
+  const mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);
   const date = T.today();
   await renderBoard(date);
   await renderFinanceiro();
@@ -138,9 +138,10 @@ async function renderFinanceiro(){
   const [fin, cobr] = await Promise.all([DB.all("financeiro"), DB.all("cobrancas")]);
   const entradas = fin.reduce((s,f)=>s+Number(f.valor||0),0);
   const emAberto = cobr.filter(c=>c.situacao!=="Quitado"&&c.situacao!=="Paga").reduce((s,c)=>s+Number(c.valor||0),0);
+  $("#toggleValoresFin").innerHTML = botaoOcultarValoresHTML();
   $("#resumoFin").innerHTML = `
-    <div class="list-row"><span>Receita registrada</span><b class="num">${money(entradas)}</b></div>
-    <div class="list-row"><span>Cobranças em aberto</span><b class="num">${money(emAberto)}</b></div>
+    <div class="list-row"><span>Receita registrada</span><b class="num moneyval">${money(entradas)}</b></div>
+    <div class="list-row"><span>Cobranças em aberto</span><b class="num moneyval">${money(emAberto)}</b></div>
     <div class="list-row"><span>Proprietários</span><b class="num">${PES.filter(p=>p.tipo==="Proprietário").length}</b></div>`;
 }
 

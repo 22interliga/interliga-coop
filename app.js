@@ -46,6 +46,8 @@ const ICONS = {
   badge:    '<circle cx="12" cy="8" r="4"/><path d="M6 21v-2a6 6 0 0 1 12 0v2"/>',
   clipboard:'<rect x="6" y="4" width="12" height="17" rx="1.5"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6"/>',
   signal:   '<path d="M4 20h2v-6H4zM9 20h2v-10H9zM14 20h2v-14h-2zM19 20h2v-18h-2"/>',
+  eye:      '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:   '<path d="M3 3l18 18"/><path d="M10.6 5.2A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a16.6 16.6 0 0 1-3.3 4.2M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.9 9.9 0 0 0 4-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
 };
 function icon(name, cls=""){
   const d = ICONS[name];
@@ -70,6 +72,22 @@ function getConfig(){
   }catch(e){ return COOP; }
 }
 function setConfig(cfg){ localStorage.setItem(COOP.COL+"config", JSON.stringify(cfg)); }
+
+/* CMD003 seção 02/07 — "resumo financeiro autorizado, com opção de ocultar
+   valores": preferência por cooperativa (COOP.COL), persistida, igual ao
+   perfil ativo. Qualquer tela pode chamar botaoOcultarValoresHTML() num
+   card financeiro e depois toggleValoresOcultos() no clique — o valor em
+   si (class="moneyval") continua no DOM, só fica borrado via CSS. */
+function valoresOcultos(){ return localStorage.getItem(COOP.COL+"ocultarValores") === "1"; }
+function aplicarOcultarValores(){ document.body.classList.toggle("valores-ocultos", valoresOcultos()); }
+function toggleValoresOcultos(){
+  localStorage.setItem(COOP.COL+"ocultarValores", valoresOcultos() ? "0" : "1");
+  aplicarOcultarValores();
+  $$(".toggle-valores").forEach(b => b.innerHTML = icon(valoresOcultos()?"eyeOff":"eye") + (valoresOcultos()?"Mostrar valores":"Ocultar valores"));
+}
+function botaoOcultarValoresHTML(){
+  return `<button class="toggle-valores" onclick="toggleValoresOcultos()">${icon(valoresOcultos()?"eyeOff":"eye")}${valoresOcultos()?"Mostrar valores":"Ocultar valores"}</button>`;
+}
 
 /* perfil ativo */
 function getRole(){ return localStorage.getItem(COOP.COL+"role") || "Administrador"; }
@@ -195,6 +213,7 @@ async function boot(active, fn){
   requireLogin();
   if(!requireRole(active)) return;
   renderTop(active);
+  aplicarOcultarValores();
   if(!COOP.USE_FIRESTORE){
     document.body.insertAdjacentHTML("beforeend","");
   }
@@ -235,7 +254,7 @@ function frotaTabelaHTML(linhas, filtroStatus){
     </tr></thead><tbody>${visiveis.map(l=>{
       const st = STATUS_FROTA[l.status] || STATUS_FROTA.aguardando;
       return `<tr data-veiculo="${esc(l.veiculo?.id||"")}" style="cursor:pointer">
-        <td><b>${esc(l.veiculo?.prefixo||"—")}</b></td>
+        <td><b>${esc(l.veiculo?.prefixo||"—")}</b> <button class="btn ghost sm" data-mapa="${esc(l.veiculo?.id||"")}" title="Centralizar no mapa" style="padding:3px 6px;margin-left:4px">${icon("mapa")}</button></td>
         <td>${esc(l.veiculo?.placa||"—")}</td>
         <td>${esc(l.motoristaNome||"—")}</td>
         <td>${esc(l.proprietarioNome||"—")}</td>
@@ -247,6 +266,55 @@ function frotaTabelaHTML(linhas, filtroStatus){
         <td>${l.atualizadaEm? new Date(l.atualizadaEm).toLocaleTimeString("pt-BR") : "—"}</td>
       </tr>`;
     }).join("")}</tbody></table></div>`;
+}
+
+// CMD003 seção 02 — "ficha individual clicável dos veículos": modal
+// compartilhado por Admin/Operação (Painel/Central de Controle), reaproveita
+// os mesmos dados já carregados na tela (veiculos/pessoas), sem depender de
+// nenhuma tela específica. O modal é criado sob demanda na primeira chamada.
+async function abrirFichaVeiculo(veiculoId, veiculos, pessoas){
+  const v = veiculos.find(x=>x.id===veiculoId);
+  if(!v) return toast("Veículo não encontrado","stop");
+
+  if(!$("#modalFichaVeiculo")){
+    document.body.insertAdjacentHTML("beforeend", `
+      <div class="modal-bg" id="modalFichaVeiculo"><div class="modal">
+        <div class="m-h"><h3 id="fichaTitulo">Ficha do veículo</h3><button class="x" onclick="closeModal('modalFichaVeiculo')">×</button></div>
+        <div class="m-b" id="fichaCorpo"></div>
+      </div></div>`);
+  }
+
+  const [fila, penalidades] = await Promise.all([
+    FILA.get(T.today()),
+    DB.all("penalidades"),
+  ]);
+  const naFila = fila.find(f=>f.veiculoId===veiculoId);
+  const penalidadesVeic = penalidades.filter(p=>p.veiculoId===veiculoId)
+    .sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,5);
+
+  $("#fichaTitulo").textContent = `${v.prefixo} · ${v.modelo||""} ${v.marca||""}`.trim();
+  $("#fichaCorpo").innerHTML = `
+    <div class="grid g-2" style="gap:10px">
+      <div><div class="k" style="font-size:11px;color:var(--muted)">PLACA</div><div>${esc(v.placa||"—")}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">ANO</div><div>${esc(v.ano||"—")}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">SITUAÇÃO</div><div>${sitChip(v.situacao)}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">DOCUMENTAÇÃO</div><div>${esc(v.documentacao||"—")}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">MOTORISTA</div><div>${esc(nameOf(pessoas,v.motoristaId))}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">COBRADOR</div><div>${esc(nameOf(pessoas,v.cobradorId))}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">PROPRIETÁRIO</div><div>${esc(nameOf(pessoas,v.proprietarioId))}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">DIAS DE ESCALA</div><div>${esc(diasLabel(v.escalaDias))}</div></div>
+    </div>
+    <div style="margin-top:14px">
+      <div class="k" style="font-size:11px;color:var(--muted);margin-bottom:6px">POSIÇÃO NA FILA HOJE</div>
+      <div>${naFila ? `#${naFila.filaPosicao} — saída prevista ${naFila.paradas?.[0]?.previsto||"—"}${naFila.paradas?.[0]?.real?` (real ${naFila.paradas[0].real})`:""}` : "Não escalado hoje (reserva/folga)"}</div>
+    </div>
+    <div style="margin-top:14px">
+      <div class="k" style="font-size:11px;color:var(--muted);margin-bottom:6px">ÚLTIMAS PENALIDADES</div>
+      ${penalidadesVeic.length ? penalidadesVeic.map(p=>`<div class="list-row" style="padding:6px 0;font-size:13px">
+          <b>${esc(p.data||"—")}</b> · ${esc(p.posicoes||0)} posições · ${esc(p.motivo||p.trecho||"—")}
+        </div>`).join("") : `<div class="muted" style="font-size:13px">Sem penalidades registradas.</div>`}
+    </div>`;
+  openModal("modalFichaVeiculo");
 }
 
 // Monta as linhas da tabela de frota a partir do estado real da fila do dia

@@ -112,7 +112,17 @@
             parada: p.id,
             nome: p.nome,
             ordem: pi+1,
-            previsto: T.toHHMM(base + i*C.INTERVALO_MIN + pi*C.INTERVALO_PARADA_MIN),
+            // CMD003 seção 03 — bug encontrado ao testar "retornar à fila":
+            // build() recalculava o previsto de TODA viagem a cada chamada,
+            // mesmo uma já existente — então o horário da 2ª viagem (fixado
+            // por retornarAFila, baseado em "agora") era imediatamente
+            // substituído de volta pelo horário da 1ª viagem assim que
+            // qualquer tela recarregasse a fila (toda tela chama build()).
+            // Preserva o previsto já gravado; só calcula do zero pra viagem
+            // que nunca existiu (veículo entrando na fila pela 1ª vez hoje).
+            // Mudar o intervalo entre saídas continua sendo reindex(), uma
+            // ação explícita separada — não depende de build() recalcular.
+            previsto: paradaAnterior?.previsto || T.toHHMM(base + i*C.INTERVALO_MIN + pi*C.INTERVALO_PARADA_MIN),
             real: paradaAnterior?.real || "",
             registros: paradaAnterior?.registros || [] // fiscalizações dessa parada
           };

@@ -109,3 +109,20 @@ test("build() depois de um retorno à fila preserva viagemNum e historicoViagens
   assert.equal(v1.viagemNum, 2);
   assert.equal(v1.historicoViagens.length, 1);
 });
+
+test("bug encontrado ao vivo: build() não deve sobrescrever o previsto da 2ª viagem de volta pro da 1ª", async () => {
+  const ctx = await novoContexto();
+  const date = "2026-12-09";
+  await ctx.FILA.build(date, "rota_candeias_madre");
+  await finalizarViagem(ctx, date, "v1");
+  const comRetorno = await ctx.FILA.retornarAFila(date, "v1", { nowMin: 24*60 }); // 00:00 do dia seguinte
+  const previstoEsperado = comRetorno.paradas[0].previsto;
+  assert.equal(previstoEsperado, "00:00"); // nowMin=24*60 -> toHHMM normaliza pra 00:00
+
+  // qualquer tela chama build() de novo ao carregar a página — isso NÃO
+  // pode voltar o previsto da 2ª viagem pro horário fixo da 1ª (ex.: 05:00).
+  const refeita = await ctx.FILA.build(date, "rota_candeias_madre");
+  const v1 = refeita.find(f=>f.veiculoId==="v1");
+  assert.equal(v1.paradas[0].previsto, previstoEsperado);
+  assert.notEqual(v1.paradas[0].previsto, "05:00");
+});

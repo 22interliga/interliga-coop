@@ -125,11 +125,56 @@
           paradas: filaParadas,
           status: anterior?.status || "aguardando",
           supervisorId: anterior?.supervisorId || "",
-          ts: anterior?.ts || Date.now()
+          ts: anterior?.ts || Date.now(),
+          // CMD003 seção 03 — operação contínua: nº da viagem do dia e
+          // histórico das viagens já concluídas (ver retornarAFila). build()
+          // precisa preservar os dois ao refundir, senão qualquer tela que
+          // chamasse build() de novo apagaria silenciosamente esse estado.
+          viagemNum: anterior?.viagemNum || 1,
+          historicoViagens: anterior?.historicoViagens || [],
         };
       });
       await DB.setAll(this.colFila(dateStr), fila);
       return fila;
+    },
+
+    // CMD003 seção 03 — "ao concluir uma viagem, permitir retorno organizado
+    // à fila correspondente, respeitando escala, disponibilidade, descanso e
+    // penalidades": permite múltiplas viagens por veículo no mesmo dia, no
+    // MESMO sentido já operado (Candeias→Madre de Deus) — isto NÃO implementa
+    // operação nos dois sentidos (ida e volta como trechos distintos), que
+    // continua fora do escopo desta entrega (ver relatório final).
+    async retornarAFila(dateStr, veiculoId, opts = {}){
+      const arr = await this.get(dateStr);
+      const row = arr.find(f=>f.veiculoId===veiculoId);
+      if(!row) throw new Error("Veículo não está na fila de hoje.");
+      if(!row.paradas.every(p=>p.real)) throw new Error("A viagem atual ainda não foi concluída (nem todas as paradas têm chegada registrada).");
+
+      const veic = await DB.get("veiculos", veiculoId);
+      const wd = T.weekday(dateStr);
+      if(!veic || veic.situacao!=="Ativo" || !(veic.escalaDias||[]).includes(wd))
+        throw new Error("Veículo fora de escala/disponibilidade — não pode retornar à fila hoje.");
+
+      const ultimaChegadaMin = T.toMin(row.paradas[row.paradas.length-1].real);
+      const nowM = opts.nowMin ?? T.now();
+      const descansoMin = opts.descansoMin ?? C.INTERVALO_MIN;
+      if(nowM - ultimaChegadaMin < descansoMin)
+        throw new Error(`Descanso mínimo entre viagens: aguarde até ${T.toHHMM(ultimaChegadaMin+descansoMin)}.`);
+
+      const arrOrdenado = arr.sort((a,b)=>a.filaPosicao-b.filaPosicao);
+      const novaPosicao = Math.max(...arrOrdenado.map(f=>f.filaPosicao||0)) + 1;
+
+      row.historicoViagens = [...(row.historicoViagens||[]), {
+        viagemNum: row.viagemNum||1, paradas: row.paradas, finalizadoEm: Date.now()
+      }];
+      row.viagemNum = (row.viagemNum||1) + 1;
+      row.paradas = row.paradas.map((p,pi)=>({ ...p, previsto: T.toHHMM(nowM + pi*C.INTERVALO_PARADA_MIN), real:"", registros:[] }));
+      row.status = "aguardando";
+      row.filaPosicao = novaPosicao;
+
+      await this.saveRow(dateStr, row);
+      await window.logAuditAction?.("Retorno organizado à fila", `veiculoId=${veiculoId} viagemNum=${row.viagemNum} posicao=${novaPosicao}`);
+      return row;
     },
 
     // reconstrução EXPLÍCITA e destrutiva — apaga toda a fila do dia e

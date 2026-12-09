@@ -119,6 +119,11 @@ const PAGE_ROLES = {
   "financeiro.html":    ["Administrador","Presidente"],
   "simulacao-comercial.html": ["Administrador","Presidente"],
 };
+// expostos em window só para o teste de cobertura do menu poder ler os
+// mesmos dados que renderTop() usa (ver tests/test-menu-perfis.mjs) — NAV e
+// PAGE_ROLES continuam sendo, na prática, só lidos, nunca escritos por
+// nenhuma tela.
+window.PAGE_ROLES = PAGE_ROLES;
 // Retorna true se o perfil logado pode abrir `page`; redireciona para o
 // painel do próprio perfil quando não pode. NUNCA deve ser apresentado como
 // segurança real: é um guarda de navegação no navegador do próprio usuário,
@@ -136,16 +141,25 @@ function requireRole(page){
   return false;
 }
 
+// CMD003 — "CORREÇÃO OBRIGATÓRIA — MENU RESPONSIVO": validar de fato cada
+// botão/menu dos 6 perfis, não só aparência. Testando ao vivo como
+// Motorista e Proprietário, o menu abria (ícone virava "x", aria-expanded
+// certo) mas ficava um <nav> VAZIO — motorista.html e proprietario.html
+// nunca estiveram nesta lista, então os dois únicos perfis cujo PAGE_ROLES
+// aponta só pra própria página ficavam sem nenhum link navegável no menu.
 const NAV = [
   ["index.html","Painel","admin"],
   ["presidente.html","Presidencial","presidente"],
   ["operacao.html","Operação","operacao"],
   ["fiscal.html","Fiscal","fiscal"],
+  ["proprietario.html","Meus Veículos","bus"],
+  ["motorista.html","Minha Escala","badge"],
   ["cadastros.html","Cadastros","cadastros"],
   ["cobrancas.html","Cobranças","cobrancas"],
   ["financeiro.html","Financeiro","financeiro"],
   ["simulacao-comercial.html","Simulação Comercial","simulacao"],
 ];
+window.NAV = NAV; // ver nota de window.PAGE_ROLES acima
 
 function renderTop(active){
   const user = getUser();

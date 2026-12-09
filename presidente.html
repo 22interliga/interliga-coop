@@ -15,8 +15,8 @@
   <div class="page-head">
     <div><div class="eyebrow">Visão executiva</div><h1>Painel Presidencial</h1></div>
     <div class="btn-row">
-      <a class="btn ghost" href="painel-tv.html" target="_blank">📺 Painel de TV</a>
-      <a class="btn ghost" href="simulacao-comercial.html">📈 Simulação Comercial</a>
+      <a class="btn ghost" href="painel-tv.html" target="_blank" id="linkPainelTv">Painel de TV</a>
+      <a class="btn ghost" href="simulacao-comercial.html" id="linkSimComercial">Simulação Comercial</a>
     </div>
   </div>
 
@@ -30,12 +30,12 @@
   <div class="card mb">
     <div class="card-h"><h3>Mapa Operacional — Candeias ↔ Madre de Deus</h3>
       <div class="btn-row">
-        <button class="btn sm" id="simStartBtn">▶️ Iniciar simulação</button>
-        <button class="btn ghost sm" id="simStopBtn" style="display:none">⏸️ Parar</button>
+        <button class="btn sm" id="simStartBtn">Iniciar simulação</button>
+        <button class="btn ghost sm" id="simStopBtn" style="display:none">Parar</button>
       </div>
     </div>
     <div class="card-b">
-      <div class="banner">⚠️ Posição <b>simulada</b> a partir da escala do dia — ainda não há app de motorista enviando GPS real.</div>
+      <div class="banner" id="bannerGpsSimulado">Posição <b>simulada</b> a partir da escala do dia — ainda não há app de motorista enviando GPS real.</div>
       <div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div>
     </div>
   </div>
@@ -54,7 +54,7 @@
       <div class="card-h"><h3>Isolamento de dados</h3></div>
       <div class="card-b">
         <p class="hint">Todos os dados desta cooperativa ficam sob o prefixo <code id="coopPrefix"></code> — nenhuma outra cooperativa cadastrada no mesmo sistema consegue ler ou escrever nessas chaves (ver <code>config.js</code> → <code>COOP.COL</code>).</p>
-        <p style="margin-top:8px"><a href="isolamento.html" class="btn ghost" style="font-size:12px;padding:6px 10px">🔒 Ver prova ao vivo com 2 cooperativas</a></p>
+        <p style="margin-top:8px"><a href="isolamento.html" class="btn ghost" style="font-size:12px;padding:6px 10px" id="linkIsolamento">Ver prova ao vivo com 2 cooperativas</a></p>
       </div>
     </div>
   </div>
@@ -74,6 +74,15 @@ boot("presidente.html", async ()=>{
   requireLogin();
   const user = getUser();
   if(!["Presidente","Administrador"].includes(user.tipo)) { toast("Acesso restrito à presidência","stop"); logout(); return; }
+
+  // CMD003 seção 01: emojis trocados pelos mesmos ícones SVG (icon(), app.js)
+  // usados no resto do app.
+  $("#linkPainelTv").innerHTML = icon("tv")+"Painel de TV";
+  $("#linkSimComercial").innerHTML = icon("simulacao")+"Simulação Comercial";
+  $("#simStartBtn").innerHTML = icon("play")+"Iniciar simulação";
+  $("#simStopBtn").innerHTML = icon("pause")+"Parar";
+  $("#bannerGpsSimulado").innerHTML = icon("warn")+$("#bannerGpsSimulado").innerHTML;
+  $("#linkIsolamento").innerHTML = icon("lock")+"Ver prova ao vivo com 2 cooperativas";
 
   $("#coopPrefix").textContent = COOP.COL;
   [VEIC, PES] = await Promise.all([DB.all("veiculos"), DB.all("pessoas")]);

@@ -199,15 +199,23 @@ async function loadFila(){
 
 function renderFila(fila){
   const nowM = T.now();
+  // CMD003 seção 01 — mesma correção de "viagens antigas presas": o
+  // seletor de data (#opDate) permite ver qualquer dia; comparar o
+  // relógio de agora com o horário de uma data diferente de hoje não faz
+  // sentido e travava tudo em "No horário"/"Atrasado" indefinidamente.
+  const date = $("#opDate").value;
+  const ehHoje = date === T.today();
   $("#filaContainer").innerHTML = fila.length ? fila.slice().sort((a,b)=>a.filaPosicao-b.filaPosicao).map(f=>{
     const v = VEIC.find(x=>x.id===f.veiculoId)||{};
     const p0 = f.paradas[0];
     const finalizado = f.paradas.every(p=>p.real);
-    const atrasoBruto = nowM - T.toMin(p0.previsto);
-    const late = !p0.real && atrasoBruto > COOP.TOLERANCIA_MIN && atrasoBruto <= (COOP.ATRASO_MAX_EXIBICAO_MIN||180);
+    const atrasoBruto = ehHoje ? nowM - T.toMin(p0.previsto) : 0;
+    const late = ehHoje && !p0.real && atrasoBruto > COOP.TOLERANCIA_MIN && atrasoBruto <= (COOP.ATRASO_MAX_EXIBICAO_MIN||180);
+    const semRegistro = !ehHoje && !p0.real && date < T.today();
     const status = finalizado ? '<span class="chip mut"><i></i>Finalizado</span>'
       : p0.real ? '<span class="chip brand"><i></i>Saiu</span>'
       : late ? '<span class="chip stop"><i></i>Atrasado</span>'
+      : semRegistro ? '<span class="chip mut"><i></i>Sem registro</span>'
       : '<span class="chip go"><i></i>No horário</span>';
     const podeLiberarSaida = !p0.real;
     return `<div class="board-row" style="grid-template-columns:52px 1fr 90px 90px 140px 150px">
@@ -249,7 +257,7 @@ async function initMapaOp(){
 async function renderFrota(posicoesSim){
   const date = $("#opDate").value || T.today();
   const fila = await FILA.get(date);
-  const linhas = montarLinhasFrota(VEIC, fila, PES, posicoesSim || Simulador.cacheVisual);
+  const linhas = montarLinhasFrota(VEIC, fila, PES, posicoesSim || Simulador.cacheVisual, date);
   $("#frotaKpis").innerHTML = frotaKpisHTML(linhas);
   $("#frotaLegenda").innerHTML = frotaLegendaHTML();
   $("#frotaTable").innerHTML = frotaTabelaHTML(linhas, $("#filtroStatus").value);

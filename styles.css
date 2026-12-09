@@ -30,7 +30,11 @@ body{
   -webkit-font-smoothing:antialiased;line-height:1.45;
 }
 .tnum{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
-a{color:var(--brand)}
+/* CMD003 seção 01: faltava text-decoration:none na regra global de link —
+   qualquer <a> fora de .nav/.btn (ex.: links de texto corrido) saía
+   sublinhado pelo padrão do navegador, fora do padrão visual do app. */
+a{color:var(--brand);text-decoration:none}
+a:hover{text-decoration:underline}
 h1,h2,h3{margin:0;line-height:1.2}
 
 /* ---------- Ícones (CMD002) ---------- */
@@ -39,6 +43,17 @@ h1,h2,h3{margin:0;line-height:1.2}
 .route-chip .ic{margin-right:5px;width:13px;height:13px;vertical-align:-2px}
 h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
 .nav a .ic{opacity:.85}
+
+/* ---------- Faixa de ambiente de demonstração (CMD003 seção 01) ---------- */
+/* Identifica permanentemente, em todos os perfis logados, que os dados são
+   fictícios — login.html e painel-tv.html já tinham seus próprios avisos;
+   esta faixa cobre as demais telas (todas passam por boot()/renderTop()). */
+.demo-ribbon{
+  background:#3a2a06;color:#f2c879;
+  font-size:12px;font-weight:700;text-align:center;padding:4px 10px;
+  letter-spacing:.2px;border-bottom:1px solid #5a4210;
+}
+.demo-ribbon .ic{width:13px;height:13px;margin-right:5px;vertical-align:-2px}
 
 /* ---------- Top bar ---------- */
 .topbar{
@@ -50,10 +65,12 @@ h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
 .brand .dot{width:12px;height:12px;border-radius:3px;background:var(--amber);
   box-shadow:0 0 0 3px rgba(242,169,59,.2)}
 .brand small{display:block;font-weight:500;letter-spacing:.3px;color:#9fb0cc;font-size:11px}
-.nav{display:flex;gap:4px;margin-left:8px;flex-wrap:wrap}
+/* CMD003 — correção obrigatória do menu: no computador o menu fica inline,
+   numa linha só (nowrap); abaixo de 880px ele vira o menu recolhível abaixo. */
+.nav{display:flex;gap:4px;margin-left:8px;flex-wrap:nowrap}
 .nav a{
   color:#c3cfe4;text-decoration:none;padding:7px 12px;border-radius:8px;
-  font-size:14px;font-weight:600;
+  font-size:14px;font-weight:600;white-space:nowrap;
 }
 .nav a:hover{background:var(--ink-2);color:#fff}
 .nav a.active{background:var(--brand);color:#fff}
@@ -64,6 +81,28 @@ h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
 }
 .route-chip{font-size:12px;color:#9fb0cc;background:var(--ink-2);
   border:1px solid var(--ink-line);padding:5px 10px;border-radius:20px;white-space:nowrap}
+.navToggle{
+  display:none;align-items:center;justify-content:center;background:var(--ink-2);
+  border:1px solid var(--ink-line);border-radius:8px;color:#fff;width:36px;height:36px;
+  cursor:pointer;flex:none;
+}
+.navToggle .ic{margin:0;width:18px;height:18px}
+
+@media (max-width:880px){
+  .navToggle{display:flex}
+  .nav{
+    display:none;position:absolute;top:100%;left:0;right:0;
+    flex-direction:column;background:var(--ink);border-bottom:1px solid var(--ink-line);
+    padding:8px;gap:2px;margin-left:0;max-height:calc(100vh - 90px);overflow-y:auto;
+    box-shadow:0 12px 24px rgba(0,0,0,.25);
+  }
+  .nav.open{display:flex}
+  .nav a{padding:12px 14px}
+  .route-chip{display:none}
+}
+@media (max-width:480px){
+  .brand small{display:none}
+}
 
 /* ---------- Layout ---------- */
 .wrap{max-width:1180px;margin:0 auto;padding:22px 18px 60px}
@@ -133,7 +172,7 @@ h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
 .btn{display:inline-flex;align-items:center;gap:7px;cursor:pointer;border:1px solid transparent;
   background:var(--brand);color:#fff;font-weight:700;font-size:14px;
   padding:9px 15px;border-radius:9px;font-family:inherit;transition:filter .15s,background .15s}
-.btn:hover{filter:brightness(1.06)}
+.btn:hover{filter:brightness(1.06);text-decoration:none}
 .btn:active{transform:translateY(1px)}
 .btn.ghost{background:#fff;color:var(--text);border-color:var(--hair)}
 .btn.ghost:hover{background:#f7f8fa}

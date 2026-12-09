@@ -117,9 +117,12 @@ let mFotoData=null, currentVeicId="", currentParada=null, currentParadaIdx=0;
 
 boot("fiscal.html", async ()=>{
   requireLogin();
-  const user = getUser();
-  if(user.tipo !== "Fiscal") { toast("Acesso apenas para fiscais","stop"); logout(); return; }
-
+  // CMD003 seção 01: havia aqui uma checagem antiga que só liberava o tipo
+  // "Fiscal" e deslogava qualquer outro perfil — contradizia PAGE_ROLES
+  // (que também libera Administrador) e já era redundante com requireRole,
+  // chamado dentro de boot() antes deste callback. Clicar em "Fiscal" no
+  // menu como Administrador derrubava a sessão: era isto, não o botão do
+  // menu, o que parecia quebrado na homologação.
   $("#date").value = DATE;
   $("#date").onchange = e => { DATE = e.target.value; refresh(); };
 
@@ -204,17 +207,26 @@ async function refresh(){
     const finalizado = pendenteIdx === -1;
     const pendente = !finalizado ? f.paradas[pendenteIdx] : null;
 
-    let statusChip = `<span class="chip go"><i></i>Aguardando</span>`;
+    // CMD003 seção 01 — correção de "viagens antigas presas": o chip de
+    // atraso/aguardando só faz sentido comparado ao relógio de HOJE. Numa
+    // data passada sem nenhum check-in real, antes isto ficava "Aguardando"
+    // (ou "Atrasado") pra sempre — agora vira "Sem registro". Numa data
+    // futura, nenhuma conta de atraso é feita (a viagem ainda nem chegou).
+    const ehHoje = DATE === T.today();
+    let statusChip = ehHoje
+      ? `<span class="chip go"><i></i>Aguardando</span>`
+      : DATE < T.today() ? `<span class="chip mut"><i></i>Sem registro</span>` : `<span class="chip go"><i></i>Aguardando</span>`;
     if(finalizado) statusChip = `<span class="chip mut"><i></i>Finalizado</span>`;
     else if(pendenteIdx > 0) statusChip = `<span class="chip brand"><i></i>Em rota (parada ${pendenteIdx+1}/${f.paradas.length})</span>`;
-    // CMD002 seção 11 — correção do atraso indefinido: o horário previsto é
-    // fixo (ancorado em PRIMEIRA_SAIDA), então fora da janela real da
-    // demonstração o relógio sempre está "depois" do previsto. Acima de
-    // ATRASO_MAX_EXIBICAO_MIN sem check-in, trata como viagem antiga/não
-    // realizada (sem chip de atraso), não como atraso em curso indefinido.
-    const atrasoBruto = !finalizado ? nowM - T.toMin(pendente.previsto) : 0;
-    if(!finalizado && atrasoBruto > COOP.TOLERANCIA_MIN && atrasoBruto <= (COOP.ATRASO_MAX_EXIBICAO_MIN||180)){
-      statusChip = `<span class="chip stop"><i></i>Atrasado</span>`;
+    else if(ehHoje){
+      // CMD002 seção 11 — correção do atraso indefinido: o horário previsto é
+      // fixo (ancorado em PRIMEIRA_SAIDA); acima de ATRASO_MAX_EXIBICAO_MIN
+      // sem check-in, trata como viagem antiga/não realizada, não como
+      // atraso em curso indefinido.
+      const atrasoBruto = nowM - T.toMin(pendente.previsto);
+      if(atrasoBruto > COOP.TOLERANCIA_MIN && atrasoBruto <= (COOP.ATRASO_MAX_EXIBICAO_MIN||180)){
+        statusChip = `<span class="chip stop"><i></i>Atrasado</span>`;
+      }
     }
 
     const titulo = finalizado ? "Viagem finalizada" : pendenteIdx===0 ? "Registrar saída" : pendenteIdx===f.paradas.length-1 ? "Registrar destino" : `Registrar parada ${pendenteIdx+1}`;
@@ -259,9 +271,9 @@ function openParadaModal(veicId, paradaIdx, titulo){
   $("#veicNome").textContent = `${esc(v.prefixo)} · ${esc(v.modelo)}`;
   $("#veicMotor").textContent = `Motorista: ${esc(mot)}`;
 
-  const paradaLabel = currentParada.ordem === 1 ? "🚗 SAÍDA" 
-    : currentParada.ordem === (filaRow.paradas||[]).length ? "🏁 DESTINO"
-    : "🛑 PARADA " + currentParada.ordem;
+  const paradaLabel = currentParada.ordem === 1 ? icon("bus")+"SAÍDA"
+    : currentParada.ordem === (filaRow.paradas||[]).length ? icon("flag")+"DESTINO"
+    : icon("stop")+"PARADA " + currentParada.ordem;
   
   $("#paradaInfo").innerHTML = `
     <div style="background:#f7f8fa;padding:12px;border-radius:8px;margin-bottom:16px">
@@ -356,7 +368,7 @@ async function paintHist(){
   $("#histN").innerHTML = `<i></i>${regs.length}`;
   $("#histList").innerHTML = regs.length ? regs.map(r => {
     const p = ROTA?.paradas?.find(x=>x.id===r.parada);
-    const tipoLabel = r.tipo === "saida" ? "🚗 Saída" : r.tipo === "destino" ? "🏁 Destino" : "🛑 Parada";
+    const tipoLabel = r.tipo === "saida" ? icon("bus")+"Saída" : r.tipo === "destino" ? icon("flag")+"Destino" : icon("stop")+"Parada";
     return `<div class="hist-item">
       ${r.foto?`<img src="${r.foto}">`:`<div class="ph"></div>`}
       <div style="flex:1">

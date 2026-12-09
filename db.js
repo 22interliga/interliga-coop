@@ -179,10 +179,30 @@
   };
 
   /* -------------------- seed (dados de teste) -------------------- */
+  // CMD003 seção 01 — correção da base antiga presa no navegador: antes, o
+  // flag "seeded" nunca expirava, então quem tinha visitado a demo antes do
+  // CMD002 (3 veículos/2 motoristas/2 proprietários) continuava vendo esse
+  // cenário truncado para sempre, mesmo com a publicação já atualizada para
+  // 30 veículos. SEED_VERSION marca a "forma" atual dos dados demonstrativos;
+  // sempre que ela mudar de verdade (não só um ajuste de texto), incrementar
+  // este número força a regeneração. Isto SÓ se aplica aos dados fictícios
+  // desta demonstração (nunca a um cadastro real de cooperativa em produção
+  // — se este código um dia passar a servir dados reais, esta migração
+  // automática precisa virar uma confirmação explícita, não silenciosa).
+  const SEED_VERSION = 2;
+
   window.seedIfEmpty = async function(){
     const flag = C.COL+"seeded";
-    if(localStorage.getItem(flag)) return;
-    if(C.USE_FIRESTORE){ localStorage.setItem(flag,"1"); return; }
+    const verKey = C.COL+"seedVersion";
+    const versaoAtual = Number(localStorage.getItem(verKey) || 0);
+    const jaSemeado = !!localStorage.getItem(flag);
+
+    if(jaSemeado && versaoAtual >= SEED_VERSION) return;
+    if(C.USE_FIRESTORE){ localStorage.setItem(flag,"1"); localStorage.setItem(verKey,String(SEED_VERSION)); return; }
+
+    if(jaSemeado && versaoAtual < SEED_VERSION){
+      Object.keys(localStorage).filter(k => k.startsWith(C.COL)).forEach(k => localStorage.removeItem(k));
+    }
 
     await DB.put("cooperativa",{id:"coop", nome:C.COOPERATIVA, rota:C.ROTA,
       cnpj:"", presidente:"Antônio Ferreira", caixa:0});
@@ -302,6 +322,7 @@
     await DB.setAll("revisoes", revisoes);
 
     localStorage.setItem(flag,"1");
+    localStorage.setItem(verKey, String(SEED_VERSION));
   };
 
   // CMD002 — demonstração: reinicia por completo os dados desta cooperativa

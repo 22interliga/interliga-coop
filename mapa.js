@@ -29,10 +29,12 @@
     return map;
   }
 
+  // CMD003 seção 01: emoji trocado por rótulo de texto simples — mapa.js é
+  // um módulo independente (sem acesso garantido ao icon()/SVG de app.js).
   function chipTelemetria(origem){
     return origem === "simulacao"
-      ? `<span style="background:#eef0f4;color:#5b6673;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700">📡 simulação</span>`
-      : `<span style="background:rgba(23,166,115,.12);color:#0d7a52;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700">📡 GPS</span>`;
+      ? `<span style="background:#eef0f4;color:#5b6673;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700">SIMULAÇÃO</span>`
+      : `<span style="background:rgba(23,166,115,.12);color:#0d7a52;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700">GPS</span>`;
   }
 
   // posicoes: objeto {veiculoId: {lat,lng,status,prefixo,atrasoMin,velocidadeKmh,...}}
@@ -45,7 +47,7 @@
       const cor = CORES[pos.status] || "#6b7683";
       const popup = `<b>${pos.prefixo||pos.veiculoId}</b><br>
         ${pos.status==="em-viagem"?"Em viagem":pos.status==="aguardando"?"Aguardando saída":"Viagem finalizada"}
-        ${pos.atrasoMin>0?`<br><span style="color:#b52d2d;font-weight:700">⚠️ ${Math.round(pos.atrasoMin)}min de atraso</span>`:""}
+        ${pos.atrasoMin>0?`<br><span style="color:#b52d2d;font-weight:700">${Math.round(pos.atrasoMin)}min de atraso</span>`:""}
         <br>${Math.round(pos.velocidadeKmh||0)} km/h · ${chipTelemetria("simulacao")}`;
 
       let m = map._coopMarkers[pos.veiculoId];

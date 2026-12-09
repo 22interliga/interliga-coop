@@ -38,6 +38,14 @@ const ICONS = {
   camera:   '<path d="M4 8h3l2-2h6l2 2h3v11H4Z"/><circle cx="12" cy="13.5" r="3.2"/>',
   link:     '<path d="M9 15 15 9"/><path d="M10 7l1.4-1.4a3.5 3.5 0 1 1 5 5L15 12"/><path d="M14 17l-1.4 1.4a3.5 3.5 0 1 1-5-5L9 12"/>',
   audit:    '<path d="M9 3h6l3 3v15H6V6Z"/><path d="M9 11h6M9 15h4"/><circle cx="17" cy="16" r="3"/><path d="m19 18 1.5 1.5"/>',
+  menu:     '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  close:    '<path d="M6 6l12 12M18 6 6 18"/>',
+  flag:     '<path d="M6 21V4h12l-3 4 3 4H6"/>',
+  stop:     '<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8Z"/><path d="M12 9v4"/><circle cx="12" cy="16" r=".6" fill="currentColor"/>',
+  key:      '<circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3M18 5l3 3"/>',
+  badge:    '<circle cx="12" cy="8" r="4"/><path d="M6 21v-2a6 6 0 0 1 12 0v2"/>',
+  clipboard:'<rect x="6" y="4" width="12" height="17" rx="1.5"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6"/>',
+  signal:   '<path d="M4 20h2v-6H4zM9 20h2v-10H9zM14 20h2v-14h-2zM19 20h2v-18h-2"/>',
 };
 function icon(name, cls=""){
   const d = ICONS[name];
@@ -130,16 +138,34 @@ function renderTop(active){
     ? `<span class="route-chip">${icon("user")}${esc(user.nome)}</span><button class="btn sm" id="logoutBtn">${icon("logout")}Sair</button>`
     : `<span class="route-chip">Intervalo ${COOP.INTERVALO_MIN}min · 1ª ${COOP.PRIMEIRA_SAIDA}</span><select class="rolepick" id="rolepick" title="Perfil ativo">${opts}</select>`;
   document.body.insertAdjacentHTML("afterbegin", `
+    <div class="demo-ribbon">${icon("warn")}Ambiente de demonstração — dados fictícios, sem GPS real</div>
     <div class="topbar">
       <div class="brand">${icon("bus")}
         <div>Interliga Coop<small>${esc(COOP.ROTA)}</small></div>
       </div>
-      <nav class="nav">${nav}</nav>
+      <button class="navToggle" id="navToggle" type="button" aria-label="Abrir menu" aria-expanded="false">${icon("menu")}</button>
+      <nav class="nav" id="navMenu">${nav}</nav>
       <span class="spacer"></span>
       ${rightSide}
     </div>`);
   if(user){ $("#logoutBtn").onclick = logout; }
   else $("#rolepick").onchange = e => { setRole(e.target.value); toast("Perfil: "+e.target.value); };
+
+  // CMD003 — correção obrigatória do menu: o botão de três barras precisa
+  // abrir/fechar em todos os perfis, fechar ao escolher um item ou tocar
+  // fora dele, e nunca ficar por cima de outro elemento sem responder a clique.
+  const navToggle = $("#navToggle"), navMenu = $("#navMenu");
+  function setNavOpen(open){
+    navMenu.classList.toggle("open", open);
+    navToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    navToggle.innerHTML = icon(open ? "close" : "menu");
+  }
+  navToggle.onclick = e => { e.stopPropagation(); setNavOpen(!navMenu.classList.contains("open")); };
+  navMenu.querySelectorAll("a").forEach(a => a.addEventListener("click", () => setNavOpen(false)));
+  document.addEventListener("click", e => {
+    if(navMenu.classList.contains("open") && !navMenu.contains(e.target) && !navToggle.contains(e.target)) setNavOpen(false);
+  });
+  document.addEventListener("keydown", e => { if(e.key === "Escape") setNavOpen(false); });
 }
 
 /* toast */
@@ -190,6 +216,7 @@ const STATUS_FROTA = {
   "indisponivel":{ label:"Indisponível",cor:"#5b6673",      chip:"mut" },
   "sem-sinal":  { label:"Sem sinal",    cor:"#9a6300",      chip:"warn" },
   "reserva":    { label:"Reserva",      cor:"var(--brand)", chip:"brand" },
+  "sem-registro":{ label:"Sem registro",cor:"#5b6673",      chip:"mut" },
 };
 
 function frotaLegendaHTML(){
@@ -226,9 +253,19 @@ function frotaTabelaHTML(linhas, filtroStatus){
 // (funciona com ou sem a simulação de telemetria rodando). posicoesSim
 // (opcional) é o retorno do Simulador, usado só para refinar o status
 // "em-viagem"/atraso em tempo real quando a simulação está ativa.
-function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim){
+function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim, data){
   const porVeiculoId = Object.fromEntries(filaDoDia.map(f=>[f.veiculoId,f]));
   const nowM = T.now();
+  // CMD003 seção 01 — correção de "viagens antigas presas": esta função
+  // sempre comparou o relógio de AGORA com o horário previsto da fila, o
+  // que só faz sentido para o dia de hoje. operacao.html deixa escolher
+  // qualquer data no seletor; numa data passada, "agora" nem está no mesmo
+  // dia do horário previsto, e a conta de atraso virava um número sem
+  // sentido — ora mostrando "No horário", ora "Atrasado" pra sempre, mesmo
+  // sem nenhuma viagem real registrada naquele dia antigo. Datas que não
+  // são hoje não usam comparação de horário: ou já foi registrado (real)
+  // e finalizado, ou fica "Sem registro" (passado) / "Aguardando" (futuro).
+  const ehHoje = (data || T.today()) === T.today();
   return veiculos.map(v=>{
     const row = porVeiculoId[v.id];
     const sim = posicoesSim && posicoesSim[v.id];
@@ -244,6 +281,7 @@ function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim){
       saida = p0.previsto; previsaoChegada = ultima.previsto;
       const finalizado = row.paradas.every(p=>p.real);
       if(finalizado) status = "finalizado";
+      else if(!ehHoje) status = data < T.today() ? "sem-registro" : "aguardando";
       else if(sim) status = v.demoSemSinal && sim.atrasoMin>0 ? "sem-sinal" : sim.status==="em-viagem" ? (sim.atrasoMin>0?"atrasado":"em-viagem") : sim.status;
       else if(p0.real) status = "em-viagem";
       // CMD002 seção 11 — correção do bug de "atrasado" indefinido: antes,

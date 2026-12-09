@@ -112,7 +112,17 @@
             parada: p.id,
             nome: p.nome,
             ordem: pi+1,
-            previsto: T.toHHMM(base + i*C.INTERVALO_MIN + pi*C.INTERVALO_PARADA_MIN),
+            // CMD003 seção 03 — bug encontrado ao testar "retornar à fila":
+            // build() recalculava o previsto de TODA viagem a cada chamada,
+            // mesmo uma já existente — então o horário da 2ª viagem (fixado
+            // por retornarAFila, baseado em "agora") era imediatamente
+            // substituído de volta pelo horário da 1ª viagem assim que
+            // qualquer tela recarregasse a fila (toda tela chama build()).
+            // Preserva o previsto já gravado; só calcula do zero pra viagem
+            // que nunca existiu (veículo entrando na fila pela 1ª vez hoje).
+            // Mudar o intervalo entre saídas continua sendo reindex(), uma
+            // ação explícita separada — não depende de build() recalcular.
+            previsto: paradaAnterior?.previsto || T.toHHMM(base + i*C.INTERVALO_MIN + pi*C.INTERVALO_PARADA_MIN),
             real: paradaAnterior?.real || "",
             registros: paradaAnterior?.registros || [] // fiscalizações dessa parada
           };
@@ -125,11 +135,56 @@
           paradas: filaParadas,
           status: anterior?.status || "aguardando",
           supervisorId: anterior?.supervisorId || "",
-          ts: anterior?.ts || Date.now()
+          ts: anterior?.ts || Date.now(),
+          // CMD003 seção 03 — operação contínua: nº da viagem do dia e
+          // histórico das viagens já concluídas (ver retornarAFila). build()
+          // precisa preservar os dois ao refundir, senão qualquer tela que
+          // chamasse build() de novo apagaria silenciosamente esse estado.
+          viagemNum: anterior?.viagemNum || 1,
+          historicoViagens: anterior?.historicoViagens || [],
         };
       });
       await DB.setAll(this.colFila(dateStr), fila);
       return fila;
+    },
+
+    // CMD003 seção 03 — "ao concluir uma viagem, permitir retorno organizado
+    // à fila correspondente, respeitando escala, disponibilidade, descanso e
+    // penalidades": permite múltiplas viagens por veículo no mesmo dia, no
+    // MESMO sentido já operado (Candeias→Madre de Deus) — isto NÃO implementa
+    // operação nos dois sentidos (ida e volta como trechos distintos), que
+    // continua fora do escopo desta entrega (ver relatório final).
+    async retornarAFila(dateStr, veiculoId, opts = {}){
+      const arr = await this.get(dateStr);
+      const row = arr.find(f=>f.veiculoId===veiculoId);
+      if(!row) throw new Error("Veículo não está na fila de hoje.");
+      if(!row.paradas.every(p=>p.real)) throw new Error("A viagem atual ainda não foi concluída (nem todas as paradas têm chegada registrada).");
+
+      const veic = await DB.get("veiculos", veiculoId);
+      const wd = T.weekday(dateStr);
+      if(!veic || veic.situacao!=="Ativo" || !(veic.escalaDias||[]).includes(wd))
+        throw new Error("Veículo fora de escala/disponibilidade — não pode retornar à fila hoje.");
+
+      const ultimaChegadaMin = T.toMin(row.paradas[row.paradas.length-1].real);
+      const nowM = opts.nowMin ?? T.now();
+      const descansoMin = opts.descansoMin ?? C.INTERVALO_MIN;
+      if(nowM - ultimaChegadaMin < descansoMin)
+        throw new Error(`Descanso mínimo entre viagens: aguarde até ${T.toHHMM(ultimaChegadaMin+descansoMin)}.`);
+
+      const arrOrdenado = arr.sort((a,b)=>a.filaPosicao-b.filaPosicao);
+      const novaPosicao = Math.max(...arrOrdenado.map(f=>f.filaPosicao||0)) + 1;
+
+      row.historicoViagens = [...(row.historicoViagens||[]), {
+        viagemNum: row.viagemNum||1, paradas: row.paradas, finalizadoEm: Date.now()
+      }];
+      row.viagemNum = (row.viagemNum||1) + 1;
+      row.paradas = row.paradas.map((p,pi)=>({ ...p, previsto: T.toHHMM(nowM + pi*C.INTERVALO_PARADA_MIN), real:"", registros:[] }));
+      row.status = "aguardando";
+      row.filaPosicao = novaPosicao;
+
+      await this.saveRow(dateStr, row);
+      await window.logAuditAction?.("Retorno organizado à fila", `veiculoId=${veiculoId} viagemNum=${row.viagemNum} posicao=${novaPosicao}`);
+      return row;
     },
 
     // reconstrução EXPLÍCITA e destrutiva — apaga toda a fila do dia e
@@ -178,11 +233,175 @@
     },
   };
 
+  /* --------- CMD003 retificação — autorização de motoristas por veículo ---------
+     Hierarquia exigida: quem cadastra/autoriza/bloqueia motorista de um veículo é
+     o PROPRIETÁRIO desse veículo (ou o responsavelId que ele designar) — nunca a
+     Operação, que só pode VISUALIZAR quem está conduzindo. Isto é reforçado aqui
+     (camada de dados), não só escondendo botões na tela: qualquer tela que chamar
+     Condutores.autorizar/bloquear precisa passar quem está pedindo (solicitanteId)
+     e a função recusa se essa pessoa não for dona nem responsável do veículo —
+     mas como todo este projeto roda só no navegador (sem backend real), isto é
+     uma simulação da regra, não uma garantia de segurança de produção (mesma
+     ressalva já documentada para os demais perfis/telas deste sistema). */
+  window.Condutores = {
+    async podeGerenciar(veiculoId, pessoaId){
+      const v = await DB.get("veiculos", veiculoId);
+      if(!v || !pessoaId) return false;
+      return v.proprietarioId===pessoaId || (!!v.responsavelId && v.responsavelId===pessoaId);
+    },
+
+    async listarPorVeiculo(veiculoId){
+      return (await DB.all("autorizacoesMotorista")).filter(a=>a.veiculoId===veiculoId);
+    },
+
+    async listarPorMotorista(motoristaId){
+      return (await DB.all("autorizacoesMotorista")).filter(a=>a.motoristaId===motoristaId && a.status==="ativo");
+    },
+
+    async podeConduzir(veiculoId, motoristaId){
+      const auts = await DB.all("autorizacoesMotorista");
+      return auts.some(a=>a.veiculoId===veiculoId && a.motoristaId===motoristaId && a.status==="ativo");
+    },
+
+    // autoriza um motorista a conduzir um veículo. solicitanteId é quem está
+    // pedindo (deve ser o proprietário ou o responsável designado do veículo).
+    async autorizar(veiculoId, motoristaId, solicitanteId){
+      if(!(await this.podeGerenciar(veiculoId, solicitanteId)))
+        throw new Error("Só o proprietário (ou responsável designado) do veículo pode autorizar motoristas.");
+      const auts = await DB.all("autorizacoesMotorista");
+      const existente = auts.find(a=>a.veiculoId===veiculoId && a.motoristaId===motoristaId);
+      if(existente){
+        existente.status = "ativo";
+        await DB.put("autorizacoesMotorista", existente);
+        return existente;
+      }
+      const nova = { id:DB.uid(), veiculoId, motoristaId, autorizadoPorId:solicitanteId, status:"ativo", criadoEm:Date.now() };
+      await DB.put("autorizacoesMotorista", nova);
+      return nova;
+    },
+
+    async bloquear(autorizacaoId, solicitanteId){
+      const a = await DB.get("autorizacoesMotorista", autorizacaoId);
+      if(!a) return null;
+      if(!(await this.podeGerenciar(a.veiculoId, solicitanteId)))
+        throw new Error("Só o proprietário (ou responsável designado) do veículo pode bloquear motoristas.");
+      a.status = "bloqueado";
+      await DB.put("autorizacoesMotorista", a);
+      // se o motorista bloqueado estiver conduzindo agora, encerra a sessão
+      const sessao = await window.Sessoes.ativaPara(a.veiculoId);
+      if(sessao && sessao.motoristaId===a.motoristaId) await window.Sessoes.encerrar(a.veiculoId, solicitanteId, "Motorista bloqueado pelo proprietário");
+      return a;
+    },
+
+    async definirResponsavel(veiculoId, responsavelId, solicitanteId){
+      const v = await DB.get("veiculos", veiculoId);
+      if(!v) return null;
+      if(v.proprietarioId!==solicitanteId)
+        throw new Error("Só o proprietário titular do veículo pode designar um responsável.");
+      v.responsavelId = responsavelId || "";
+      await DB.put("veiculos", v);
+      return v;
+    },
+  };
+
+  /* --------- CMD003 retificação — sessão de condução (equivalente à sessão
+     GPS do app Android, simulada aqui: este projeto é um app web, não existe
+     app Android nem GPS real neste repositório). Garante, nesta simulação:
+     1 sessão aberta por veículo, 1 sessão aberta por motorista. */
+  window.Sessoes = {
+    async ativaPara(veiculoId){
+      const ses = await DB.all("sessoesCondutor");
+      return ses.find(s=>s.veiculoId===veiculoId && !s.encerradoEm) || null;
+    },
+
+    async ativaDoMotorista(motoristaId){
+      const ses = await DB.all("sessoesCondutor");
+      return ses.find(s=>s.motoristaId===motoristaId && !s.encerradoEm) || null;
+    },
+
+    // motorista efetivamente ao volante agora (sessão ativa) — cai para o
+    // motoristaId titular do veículo se ninguém "assumiu" ainda (mantém as
+    // telas existentes funcionando antes de qualquer sessão ser aberta).
+    async motoristaAtualId(veiculoId){
+      const ativa = await this.ativaPara(veiculoId);
+      if(ativa) return ativa.motoristaId;
+      const v = await DB.get("veiculos", veiculoId);
+      return v?.motoristaId || "";
+    },
+
+    async assumir(veiculoId, motoristaId){
+      if(!(await window.Condutores.podeConduzir(veiculoId, motoristaId)))
+        throw new Error("Este motorista não está autorizado pelo proprietário a conduzir este veículo.");
+      const jaAtiva = await this.ativaPara(veiculoId);
+      if(jaAtiva && jaAtiva.motoristaId===motoristaId) return jaAtiva; // idempotente
+      if(jaAtiva) throw new Error("Veículo já está em condução por outro motorista — use \"Trocar veículo\" para transferir.");
+      const outraSessao = await this.ativaDoMotorista(motoristaId);
+      if(outraSessao) throw new Error("Este motorista já está conduzindo outro veículo — encerre o turno antes.");
+      const nova = { id:DB.uid(), veiculoId, motoristaId, iniciadoEm:Date.now(), encerradoEm:null };
+      await DB.put("sessoesCondutor", nova);
+      await window.logAuditAction?.("Assumiu veículo", `motoristaId=${motoristaId} veiculoId=${veiculoId}`);
+      return nova;
+    },
+
+    // transfere a condução para outro motorista autorizado, encerrando a
+    // sessão atual (se houver) e abrindo a nova — "transferência automática
+    // da sessão GPS" pedida na retificação, nesta simulação sem GPS real.
+    async trocar(veiculoId, motoristaId){
+      if(!(await window.Condutores.podeConduzir(veiculoId, motoristaId)))
+        throw new Error("Este motorista não está autorizado pelo proprietário a conduzir este veículo.");
+      const outraSessao = await this.ativaDoMotorista(motoristaId);
+      if(outraSessao && outraSessao.veiculoId!==veiculoId)
+        throw new Error("Este motorista já está conduzindo outro veículo — encerre o turno antes.");
+      const atual = await this.ativaPara(veiculoId);
+      if(atual){
+        if(atual.motoristaId===motoristaId) return atual;
+        atual.encerradoEm = Date.now();
+        await DB.put("sessoesCondutor", atual);
+      }
+      const nova = { id:DB.uid(), veiculoId, motoristaId, iniciadoEm:Date.now(), encerradoEm:null };
+      await DB.put("sessoesCondutor", nova);
+      await window.logAuditAction?.("Troca de motorista", `veiculoId=${veiculoId} novoId=${motoristaId} anteriorId=${atual?.motoristaId||""}`);
+      return nova;
+    },
+
+    async encerrar(veiculoId, motoristaId, motivo){
+      const atual = await this.ativaPara(veiculoId);
+      if(!atual) return null;
+      atual.encerradoEm = Date.now();
+      await DB.put("sessoesCondutor", atual);
+      await window.logAuditAction?.("Encerrou turno"+(motivo?` (${motivo})`:""), `motoristaId=${motoristaId||atual.motoristaId} veiculoId=${veiculoId}`);
+      return atual;
+    },
+  };
+
   /* -------------------- seed (dados de teste) -------------------- */
+  // CMD003 seção 01 — correção da base antiga presa no navegador: antes, o
+  // flag "seeded" nunca expirava, então quem tinha visitado a demo antes do
+  // CMD002 (3 veículos/2 motoristas/2 proprietários) continuava vendo esse
+  // cenário truncado para sempre, mesmo com a publicação já atualizada para
+  // 30 veículos. SEED_VERSION marca a "forma" atual dos dados demonstrativos;
+  // sempre que ela mudar de verdade (não só um ajuste de texto), incrementar
+  // este número força a regeneração. Isto SÓ se aplica aos dados fictícios
+  // desta demonstração (nunca a um cadastro real de cooperativa em produção
+  // — se este código um dia passar a servir dados reais, esta migração
+  // automática precisa virar uma confirmação explícita, não silenciosa).
+  // CMD003 retificação — gestão de motoristas por veículo: v3 adiciona
+  // veiculo.responsavelId (delegado opcional do proprietário) e as coleções
+  // autorizacoesMotorista/sessoesCondutor (ver window.Condutores/Sessoes).
+  const SEED_VERSION = 3;
+
   window.seedIfEmpty = async function(){
     const flag = C.COL+"seeded";
-    if(localStorage.getItem(flag)) return;
-    if(C.USE_FIRESTORE){ localStorage.setItem(flag,"1"); return; }
+    const verKey = C.COL+"seedVersion";
+    const versaoAtual = Number(localStorage.getItem(verKey) || 0);
+    const jaSemeado = !!localStorage.getItem(flag);
+
+    if(jaSemeado && versaoAtual >= SEED_VERSION) return;
+    if(C.USE_FIRESTORE){ localStorage.setItem(flag,"1"); localStorage.setItem(verKey,String(SEED_VERSION)); return; }
+
+    if(jaSemeado && versaoAtual < SEED_VERSION){
+      Object.keys(localStorage).filter(k => k.startsWith(C.COL)).forEach(k => localStorage.removeItem(k));
+    }
 
     await DB.put("cooperativa",{id:"coop", nome:C.COOPERATIVA, rota:C.ROTA,
       cnpj:"", presidente:"Antônio Ferreira", caixa:0});
@@ -252,6 +471,7 @@
         id:`v${i}`, prefixo:String(i).padStart(3,"0"), placa:`BA-${String(1000+i)}`,
         modelo:"Kombi", marca:"VW", ano:2012+(i%10), capacidade:8,
         proprietarioId:`prop${propIdx}`, motoristaId:`mot${motIdx}`, cobradorId:`mot${cobradorIdx}`,
+        responsavelId:"", // delegado opcional designado pelo proprietário (retificação CMD003)
         situacao: i===30 ? "Manutenção" : i===29 ? "Suspenso" : "Ativo",
         escalaDias, documentacao: i%11===0 ? "Vencida" : "OK", ordemBase:i,
         // CMD002 seção 04: alguns veículos simulam intermitência de sinal,
@@ -261,6 +481,24 @@
       });
     }
     await DB.setAll("veiculos", veiculos);
+
+    // CMD003 retificação — autorizações de condução: quem autoriza é o
+    // proprietário do veículo (ou seu responsavelId), nunca a Operação. Cada
+    // veículo nasce com os dois motoristas já cadastrados (titular e
+    // cobrador) autorizados pelo próprio proprietário, preservando o
+    // comportamento anterior (qualquer um dos dois podia "ser" o motorista
+    // do veículo) agora formalizado como autorização explícita e auditável.
+    const autorizacoesMotorista = [];
+    veiculos.forEach(v=>{
+      autorizacoesMotorista.push({ id:`aut_${v.id}_${v.motoristaId}`, veiculoId:v.id, motoristaId:v.motoristaId,
+        autorizadoPorId:v.proprietarioId, status:"ativo", criadoEm:Date.now() });
+      if(v.cobradorId && v.cobradorId!==v.motoristaId){
+        autorizacoesMotorista.push({ id:`aut_${v.id}_${v.cobradorId}`, veiculoId:v.id, motoristaId:v.cobradorId,
+          autorizadoPorId:v.proprietarioId, status:"ativo", criadoEm:Date.now() });
+      }
+    });
+    await DB.setAll("autorizacoesMotorista", autorizacoesMotorista);
+    await DB.setAll("sessoesCondutor", []); // sessão ativa de condução (1 por veículo, 1 por motorista)
 
     // Cobranças e financeiro: mensalidades de vários proprietários, parte
     // quitada e parte em aberto/atrasada — pra Financeiro não ficar vazio.
@@ -302,6 +540,7 @@
     await DB.setAll("revisoes", revisoes);
 
     localStorage.setItem(flag,"1");
+    localStorage.setItem(verKey, String(SEED_VERSION));
   };
 
   // CMD002 — demonstração: reinicia por completo os dados desta cooperativa

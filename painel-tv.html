@@ -29,6 +29,12 @@
   .tv-board .board-row.near-b{background:linear-gradient(90deg,rgba(242,169,59,.22),transparent)}
   .fsBtn{position:fixed;bottom:12px;right:12px;opacity:.35;z-index:50}
   .fsBtn:hover{opacity:1}
+  .tv-controls{display:flex;align-items:center;gap:8px;font-size:12px}
+  .tv-controls select{background:var(--ink-2);color:#e8eefb;border:1px solid var(--ink-line);border-radius:8px;padding:6px 8px;font-size:12px}
+  .tv-controls button{background:var(--ink-2);color:#e8eefb;border:1px solid var(--ink-line);border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer}
+  .tv-controls button:hover{background:#263148}
+  .tv-controls .live-dot{width:8px;height:8px;border-radius:50%;background:var(--go);display:inline-block}
+  .tv-controls .paused-dot{width:8px;height:8px;border-radius:50%;background:#9fb0cc;display:inline-block}
 </style>
 </head>
 <body>
@@ -36,6 +42,16 @@
 <div class="tv">
   <div class="tv-head">
     <div class="brandrow"><h1 id="brandTitle">Interliga Coop</h1></div>
+    <div class="tv-controls">
+      <span id="simDot" class="live-dot"></span>
+      <label>Cenário <select id="cenarioSel">
+        <option value="Normal">Normal</option>
+        <option value="Especial">Verão (alta demanda)</option>
+      </select></label>
+      <button id="btnIniciar">Iniciar</button>
+      <button id="btnPausar">Pausar</button>
+      <button id="btnRestaurar">Restaurar demonstração</button>
+    </div>
     <div class="clock" id="clock">--:--:--</div>
   </div>
   <div class="tv-kpis" id="tvKpis"></div>
@@ -78,13 +94,13 @@ async function bootTv(){
   await seedIfEmpty();
   [veic, pes] = await Promise.all([DB.all("veiculos"), DB.all("pessoas")]);
   const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
-  mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
+  mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);
   const date = T.today();
   const pontoB = (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem)[COOP.PONTO_B_INDEX ?? 2];
 
   async function renderTudo(posicoesSim){
     const fila = (await FILA.build(date, ROTA_PADRAO)).slice().sort((a,b)=>a.filaPosicao-b.filaPosicao);
-    const linhas = montarLinhasFrota(veic, fila, pes, posicoesSim || Simulador.cacheVisual);
+    const linhas = montarLinhasFrota(veic, fila, pes, posicoesSim || Simulador.cacheVisual, undefined, await condutoresAtivosMapa());
     $("#tvKpis").innerHTML = frotaKpisHTML(linhas).replace('class="frota-kpis"','class="tv-kpis" id="tvKpis"');
 
     const porVeiculo = Object.fromEntries(linhas.map(l=>[l.veiculo.id,l]));
@@ -113,12 +129,40 @@ async function bootTv(){
   await renderTudo();
   setInterval(() => renderTudo(), 8000);
 
-  function iniciarSimulacao(){ Simulador.start(date, posicoes => { Mapa.atualizarFrota(mapa, posicoes); renderTudo(posicoes); }); }
+  function iniciarSimulacao(){ Simulador.start(date, posicoes => { Mapa.atualizarFrota(mapa, posicoes); renderTudo(posicoes); }); rodando=true; atualizarDot(); }
+  function atualizarDot(){ $("#simDot").className = rodando ? "live-dot" : "paused-dot"; }
+  let rodando = false;
   iniciarSimulacao();
 
   // auto-reconexão: se a aba ficar em segundo plano e o navegador pausar
-  // timers, reinicia o laço de simulação ao voltar o foco.
-  document.addEventListener("visibilitychange", () => { if(!document.hidden){ Simulador.stop(); iniciarSimulacao(); } });
+  // timers, reinicia o laço de simulação ao voltar o foco — só se já estava
+  // rodando (não reativa sozinha depois de alguém pausar de propósito).
+  document.addEventListener("visibilitychange", () => { if(!document.hidden && rodando){ Simulador.stop(); iniciarSimulacao(); } });
+
+  // CMD003 seção 08 — cenários Normal/Verão com iniciar/pausar/restaurar.
+  // "Verão" reusa a modalidade "Especial" já existente (ver modalidade.js) e
+  // aperta o intervalo entre saídas (FILA.reindex, já usado em operacao.html)
+  // pra dar o efeito visual de frota mais cheia/mais frequente — é só isso:
+  // não é um relógio de simulação à parte, nem um 2º sentido de rota.
+  $("#cenarioSel").value = (await Modalidade.get(date)) || "Normal";
+  $("#cenarioSel").onchange = async () => {
+    const cenario = $("#cenarioSel").value;
+    await Modalidade.set(date, cenario, "painel-tv");
+    const fila = (await FILA.get(date)).sort((a,b)=>a.filaPosicao-b.filaPosicao);
+    await FILA.reindex(date, fila, cenario==="Especial" ? Math.max(3, Math.round(COOP.INTERVALO_MIN/2)) : COOP.INTERVALO_MIN);
+    await renderTudo();
+  };
+  $("#btnIniciar").onclick = () => { if(!rodando) iniciarSimulacao(); };
+  $("#btnPausar").onclick = () => { Simulador.stop(); rodando=false; atualizarDot(); };
+  $("#btnRestaurar").onclick = async () => {
+    if(!confirm("Restaurar a demonstração? Isso reinicia a simulação do dia (fila, telemetria) — não afeta cadastros de veículos/pessoas.")) return;
+    Simulador.stop(); rodando=false; atualizarDot();
+    await FILA.reconstruirDoZero(date, ROTA_PADRAO);
+    await Modalidade.set(date, "Normal", "painel-tv");
+    $("#cenarioSel").value = "Normal";
+    await renderTudo();
+    iniciarSimulacao();
+  };
 }
 bootTv();
 </script>

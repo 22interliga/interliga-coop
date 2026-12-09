@@ -38,6 +38,16 @@ const ICONS = {
   camera:   '<path d="M4 8h3l2-2h6l2 2h3v11H4Z"/><circle cx="12" cy="13.5" r="3.2"/>',
   link:     '<path d="M9 15 15 9"/><path d="M10 7l1.4-1.4a3.5 3.5 0 1 1 5 5L15 12"/><path d="M14 17l-1.4 1.4a3.5 3.5 0 1 1-5-5L9 12"/>',
   audit:    '<path d="M9 3h6l3 3v15H6V6Z"/><path d="M9 11h6M9 15h4"/><circle cx="17" cy="16" r="3"/><path d="m19 18 1.5 1.5"/>',
+  menu:     '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  close:    '<path d="M6 6l12 12M18 6 6 18"/>',
+  flag:     '<path d="M6 21V4h12l-3 4 3 4H6"/>',
+  stop:     '<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8Z"/><path d="M12 9v4"/><circle cx="12" cy="16" r=".6" fill="currentColor"/>',
+  key:      '<circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3M18 5l3 3"/>',
+  badge:    '<circle cx="12" cy="8" r="4"/><path d="M6 21v-2a6 6 0 0 1 12 0v2"/>',
+  clipboard:'<rect x="6" y="4" width="12" height="17" rx="1.5"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6"/>',
+  signal:   '<path d="M4 20h2v-6H4zM9 20h2v-10H9zM14 20h2v-14h-2zM19 20h2v-18h-2"/>',
+  eye:      '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:   '<path d="M3 3l18 18"/><path d="M10.6 5.2A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a16.6 16.6 0 0 1-3.3 4.2M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.9 9.9 0 0 0 4-.8"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
 };
 function icon(name, cls=""){
   const d = ICONS[name];
@@ -62,6 +72,22 @@ function getConfig(){
   }catch(e){ return COOP; }
 }
 function setConfig(cfg){ localStorage.setItem(COOP.COL+"config", JSON.stringify(cfg)); }
+
+/* CMD003 seção 02/07 — "resumo financeiro autorizado, com opção de ocultar
+   valores": preferência por cooperativa (COOP.COL), persistida, igual ao
+   perfil ativo. Qualquer tela pode chamar botaoOcultarValoresHTML() num
+   card financeiro e depois toggleValoresOcultos() no clique — o valor em
+   si (class="moneyval") continua no DOM, só fica borrado via CSS. */
+function valoresOcultos(){ return localStorage.getItem(COOP.COL+"ocultarValores") === "1"; }
+function aplicarOcultarValores(){ document.body.classList.toggle("valores-ocultos", valoresOcultos()); }
+function toggleValoresOcultos(){
+  localStorage.setItem(COOP.COL+"ocultarValores", valoresOcultos() ? "0" : "1");
+  aplicarOcultarValores();
+  $$(".toggle-valores").forEach(b => b.innerHTML = icon(valoresOcultos()?"eyeOff":"eye") + (valoresOcultos()?"Mostrar valores":"Ocultar valores"));
+}
+function botaoOcultarValoresHTML(){
+  return `<button class="toggle-valores" onclick="toggleValoresOcultos()">${icon(valoresOcultos()?"eyeOff":"eye")}${valoresOcultos()?"Mostrar valores":"Ocultar valores"}</button>`;
+}
 
 /* perfil ativo */
 function getRole(){ return localStorage.getItem(COOP.COL+"role") || "Administrador"; }
@@ -93,6 +119,11 @@ const PAGE_ROLES = {
   "financeiro.html":    ["Administrador","Presidente"],
   "simulacao-comercial.html": ["Administrador","Presidente"],
 };
+// expostos em window só para o teste de cobertura do menu poder ler os
+// mesmos dados que renderTop() usa (ver tests/test-menu-perfis.mjs) — NAV e
+// PAGE_ROLES continuam sendo, na prática, só lidos, nunca escritos por
+// nenhuma tela.
+window.PAGE_ROLES = PAGE_ROLES;
 // Retorna true se o perfil logado pode abrir `page`; redireciona para o
 // painel do próprio perfil quando não pode. NUNCA deve ser apresentado como
 // segurança real: é um guarda de navegação no navegador do próprio usuário,
@@ -110,16 +141,25 @@ function requireRole(page){
   return false;
 }
 
+// CMD003 — "CORREÇÃO OBRIGATÓRIA — MENU RESPONSIVO": validar de fato cada
+// botão/menu dos 6 perfis, não só aparência. Testando ao vivo como
+// Motorista e Proprietário, o menu abria (ícone virava "x", aria-expanded
+// certo) mas ficava um <nav> VAZIO — motorista.html e proprietario.html
+// nunca estiveram nesta lista, então os dois únicos perfis cujo PAGE_ROLES
+// aponta só pra própria página ficavam sem nenhum link navegável no menu.
 const NAV = [
   ["index.html","Painel","admin"],
   ["presidente.html","Presidencial","presidente"],
   ["operacao.html","Operação","operacao"],
   ["fiscal.html","Fiscal","fiscal"],
+  ["proprietario.html","Meus Veículos","bus"],
+  ["motorista.html","Minha Escala","badge"],
   ["cadastros.html","Cadastros","cadastros"],
   ["cobrancas.html","Cobranças","cobrancas"],
   ["financeiro.html","Financeiro","financeiro"],
   ["simulacao-comercial.html","Simulação Comercial","simulacao"],
 ];
+window.NAV = NAV; // ver nota de window.PAGE_ROLES acima
 
 function renderTop(active){
   const user = getUser();
@@ -130,16 +170,34 @@ function renderTop(active){
     ? `<span class="route-chip">${icon("user")}${esc(user.nome)}</span><button class="btn sm" id="logoutBtn">${icon("logout")}Sair</button>`
     : `<span class="route-chip">Intervalo ${COOP.INTERVALO_MIN}min · 1ª ${COOP.PRIMEIRA_SAIDA}</span><select class="rolepick" id="rolepick" title="Perfil ativo">${opts}</select>`;
   document.body.insertAdjacentHTML("afterbegin", `
+    <div class="demo-ribbon">${icon("warn")}Ambiente de demonstração — dados fictícios, sem GPS real</div>
     <div class="topbar">
       <div class="brand">${icon("bus")}
         <div>Interliga Coop<small>${esc(COOP.ROTA)}</small></div>
       </div>
-      <nav class="nav">${nav}</nav>
+      <button class="navToggle" id="navToggle" type="button" aria-label="Abrir menu" aria-expanded="false">${icon("menu")}</button>
+      <nav class="nav" id="navMenu">${nav}</nav>
       <span class="spacer"></span>
       ${rightSide}
     </div>`);
   if(user){ $("#logoutBtn").onclick = logout; }
   else $("#rolepick").onchange = e => { setRole(e.target.value); toast("Perfil: "+e.target.value); };
+
+  // CMD003 — correção obrigatória do menu: o botão de três barras precisa
+  // abrir/fechar em todos os perfis, fechar ao escolher um item ou tocar
+  // fora dele, e nunca ficar por cima de outro elemento sem responder a clique.
+  const navToggle = $("#navToggle"), navMenu = $("#navMenu");
+  function setNavOpen(open){
+    navMenu.classList.toggle("open", open);
+    navToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    navToggle.innerHTML = icon(open ? "close" : "menu");
+  }
+  navToggle.onclick = e => { e.stopPropagation(); setNavOpen(!navMenu.classList.contains("open")); };
+  navMenu.querySelectorAll("a").forEach(a => a.addEventListener("click", () => setNavOpen(false)));
+  document.addEventListener("click", e => {
+    if(navMenu.classList.contains("open") && !navMenu.contains(e.target) && !navToggle.contains(e.target)) setNavOpen(false);
+  });
+  document.addEventListener("keydown", e => { if(e.key === "Escape") setNavOpen(false); });
 }
 
 /* toast */
@@ -169,6 +227,7 @@ async function boot(active, fn){
   requireLogin();
   if(!requireRole(active)) return;
   renderTop(active);
+  aplicarOcultarValores();
   if(!COOP.USE_FIRESTORE){
     document.body.insertAdjacentHTML("beforeend","");
   }
@@ -190,6 +249,7 @@ const STATUS_FROTA = {
   "indisponivel":{ label:"Indisponível",cor:"#5b6673",      chip:"mut" },
   "sem-sinal":  { label:"Sem sinal",    cor:"#9a6300",      chip:"warn" },
   "reserva":    { label:"Reserva",      cor:"var(--brand)", chip:"brand" },
+  "sem-registro":{ label:"Sem registro",cor:"#5b6673",      chip:"mut" },
 };
 
 function frotaLegendaHTML(){
@@ -208,7 +268,7 @@ function frotaTabelaHTML(linhas, filtroStatus){
     </tr></thead><tbody>${visiveis.map(l=>{
       const st = STATUS_FROTA[l.status] || STATUS_FROTA.aguardando;
       return `<tr data-veiculo="${esc(l.veiculo?.id||"")}" style="cursor:pointer">
-        <td><b>${esc(l.veiculo?.prefixo||"—")}</b></td>
+        <td><b>${esc(l.veiculo?.prefixo||"—")}</b> <button class="btn ghost sm" data-mapa="${esc(l.veiculo?.id||"")}" title="Centralizar no mapa" style="padding:3px 6px;margin-left:4px">${icon("mapa")}</button></td>
         <td>${esc(l.veiculo?.placa||"—")}</td>
         <td>${esc(l.motoristaNome||"—")}</td>
         <td>${esc(l.proprietarioNome||"—")}</td>
@@ -222,13 +282,130 @@ function frotaTabelaHTML(linhas, filtroStatus){
     }).join("")}</tbody></table></div>`;
 }
 
+// CMD003 seção 02 — "ficha individual clicável dos veículos": modal
+// compartilhado por Admin/Operação (Painel/Central de Controle), reaproveita
+// os mesmos dados já carregados na tela (veiculos/pessoas), sem depender de
+// nenhuma tela específica. O modal é criado sob demanda na primeira chamada.
+async function abrirFichaVeiculo(veiculoId, veiculos, pessoas){
+  const v = veiculos.find(x=>x.id===veiculoId);
+  if(!v) return toast("Veículo não encontrado","stop");
+
+  if(!$("#modalFichaVeiculo")){
+    document.body.insertAdjacentHTML("beforeend", `
+      <div class="modal-bg" id="modalFichaVeiculo"><div class="modal">
+        <div class="m-h"><h3 id="fichaTitulo">Ficha do veículo</h3><button class="x" onclick="closeModal('modalFichaVeiculo')">×</button></div>
+        <div class="m-b" id="fichaCorpo"></div>
+      </div></div>`);
+  }
+
+  const [fila, penalidades] = await Promise.all([
+    FILA.get(T.today()),
+    DB.all("penalidades"),
+  ]);
+  const naFila = fila.find(f=>f.veiculoId===veiculoId);
+  const penalidadesVeic = penalidades.filter(p=>p.veiculoId===veiculoId)
+    .sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,5);
+
+  $("#fichaTitulo").textContent = `${v.prefixo} · ${v.modelo||""} ${v.marca||""}`.trim();
+  $("#fichaCorpo").innerHTML = `
+    <div class="grid g-2" style="gap:10px">
+      <div><div class="k" style="font-size:11px;color:var(--muted)">PLACA</div><div>${esc(v.placa||"—")}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">ANO</div><div>${esc(v.ano||"—")}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">SITUAÇÃO</div><div>${sitChip(v.situacao)}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">DOCUMENTAÇÃO</div><div>${esc(v.documentacao||"—")}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">MOTORISTA</div><div>${esc(nameOf(pessoas,v.motoristaId))}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">COBRADOR</div><div>${esc(nameOf(pessoas,v.cobradorId))}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">PROPRIETÁRIO</div><div>${esc(nameOf(pessoas,v.proprietarioId))}</div></div>
+      <div><div class="k" style="font-size:11px;color:var(--muted)">DIAS DE ESCALA</div><div>${esc(diasLabel(v.escalaDias))}</div></div>
+    </div>
+    <div style="margin-top:14px">
+      <div class="k" style="font-size:11px;color:var(--muted);margin-bottom:6px">POSIÇÃO NA FILA HOJE</div>
+      <div>${naFila ? `#${naFila.filaPosicao} — saída prevista ${naFila.paradas?.[0]?.previsto||"—"}${naFila.paradas?.[0]?.real?` (real ${naFila.paradas[0].real})`:""}` : "Não escalado hoje (reserva/folga)"}</div>
+    </div>
+    <div style="margin-top:14px">
+      <div class="k" style="font-size:11px;color:var(--muted);margin-bottom:6px">ÚLTIMAS PENALIDADES</div>
+      ${penalidadesVeic.length ? penalidadesVeic.map(p=>`<div class="list-row" style="padding:6px 0;font-size:13px">
+          <b>${esc(p.data||"—")}</b> · ${esc(p.posicoes||0)} posições · ${esc(p.motivo||p.trecho||"—")}
+        </div>`).join("") : `<div class="muted" style="font-size:13px">Sem penalidades registradas.</div>`}
+    </div>`;
+  openModal("modalFichaVeiculo");
+}
+
 // Monta as linhas da tabela de frota a partir do estado real da fila do dia
 // (funciona com ou sem a simulação de telemetria rodando). posicoesSim
 // (opcional) é o retorno do Simulador, usado só para refinar o status
 // "em-viagem"/atraso em tempo real quando a simulação está ativa.
-function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim){
+// CMD003 seção 07 — "substituir exclusão simples de lançamentos consolidados
+// por estorno auditado": nunca apaga o lançamento original (preserva o
+// histórico anual/saldo de abertura pedido na mesma seção) — marca-o como
+// estornado e cria um 2º lançamento, de valor invertido, referenciando o
+// original. O caixa consolidado soma os dois e fecha certo; o histórico
+// mostra os dois lados da correção, não um buraco silencioso.
+async function estornarLancamento(financeiroId){
+  const original = await DB.get("financeiro", financeiroId);
+  if(!original) throw new Error("Lançamento não encontrado.");
+  if(original.estornadoEm) throw new Error("Este lançamento já foi estornado.");
+  if(original.estornoDeId) throw new Error("Um estorno não pode ser estornado — lance um novo registro se precisar corrigir.");
+  const estorno = {
+    id: DB.uid(), tipo: original.tipo, valor: -Number(original.valor||0),
+    descricao: `Estorno: ${original.descricao||original.tipo}`, data: T.today(),
+    estornoDeId: original.id, ts: Date.now()
+  };
+  await DB.put("financeiro", estorno);
+  original.estornadoEm = Date.now();
+  await DB.put("financeiro", original);
+  await logAuditAction?.("Estorno de lançamento financeiro", `id=${original.id} valor=${original.valor} descricao=${original.descricao||""}`);
+  return estorno;
+}
+
+// CMD003 seção 04 — link/QR individual da viagem com validade e escopo:
+// ver LINK_VIAGEM_SEGREDO em config.js para a ressalva de segurança.
+function hashSimples(str){
+  let h = 5381;
+  for(let i=0;i<str.length;i++) h = ((h*33) ^ str.charCodeAt(i)) >>> 0;
+  return h.toString(16);
+}
+function gerarTokenViagem(data, veiculoId, validoHoras){
+  const horas = validoHoras ?? COOP.LINK_VIAGEM_VALIDADE_HORAS ?? 24;
+  const expiraEm = Date.now() + horas*3600*1000;
+  const assinatura = hashSimples(`${data}|${veiculoId}|${expiraEm}|${COOP.LINK_VIAGEM_SEGREDO}`);
+  return { expiraEm, assinatura };
+}
+function validarTokenViagem(data, veiculoId, expiraEm, assinatura){
+  if(!expiraEm || !assinatura) return { ok:false, motivo:"Link sem assinatura de validade (formato antigo)." };
+  if(Date.now() > Number(expiraEm)) return { ok:false, motivo:"Link expirado." };
+  const esperado = hashSimples(`${data}|${veiculoId}|${expiraEm}|${COOP.LINK_VIAGEM_SEGREDO}`);
+  if(esperado !== assinatura) return { ok:false, motivo:"Link inválido para esta data/veículo." };
+  return { ok:true };
+}
+
+// {veiculoId: motoristaId} de toda sessão de condução aberta agora — ver
+// condutorAtivoPorVeiculo em montarLinhasFrota, abaixo.
+async function condutoresAtivosMapa(){
+  const sessoes = await DB.all("sessoesCondutor");
+  const mapa = {};
+  sessoes.forEach(s=>{ if(!s.encerradoEm) mapa[s.veiculoId] = s.motoristaId; });
+  return mapa;
+}
+
+// condutorAtivoPorVeiculo (opcional, CMD003 retificação): mapa {veiculoId:
+// motoristaId} da sessão de condução ATIVA agora (ver window.Sessoes em
+// db.js), pré-calculado pelo chamador porque montarLinhasFrota é síncrona e
+// Sessoes.* é assíncrona (lê DB). Sem o mapa, cai no motoristaId titular do
+// veículo — mesmo comportamento de antes desta mudança.
+function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim, data, condutorAtivoPorVeiculo){
   const porVeiculoId = Object.fromEntries(filaDoDia.map(f=>[f.veiculoId,f]));
   const nowM = T.now();
+  // CMD003 seção 01 — correção de "viagens antigas presas": esta função
+  // sempre comparou o relógio de AGORA com o horário previsto da fila, o
+  // que só faz sentido para o dia de hoje. operacao.html deixa escolher
+  // qualquer data no seletor; numa data passada, "agora" nem está no mesmo
+  // dia do horário previsto, e a conta de atraso virava um número sem
+  // sentido — ora mostrando "No horário", ora "Atrasado" pra sempre, mesmo
+  // sem nenhuma viagem real registrada naquele dia antigo. Datas que não
+  // são hoje não usam comparação de horário: ou já foi registrado (real)
+  // e finalizado, ou fica "Sem registro" (passado) / "Aguardando" (futuro).
+  const ehHoje = (data || T.today()) === T.today();
   return veiculos.map(v=>{
     const row = porVeiculoId[v.id];
     const sim = posicoesSim && posicoesSim[v.id];
@@ -244,6 +421,7 @@ function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim){
       saida = p0.previsto; previsaoChegada = ultima.previsto;
       const finalizado = row.paradas.every(p=>p.real);
       if(finalizado) status = "finalizado";
+      else if(!ehHoje) status = data < T.today() ? "sem-registro" : "aguardando";
       else if(sim) status = v.demoSemSinal && sim.atrasoMin>0 ? "sem-sinal" : sim.status==="em-viagem" ? (sim.atrasoMin>0?"atrasado":"em-viagem") : sim.status;
       else if(p0.real) status = "em-viagem";
       // CMD002 seção 11 — correção do bug de "atrasado" indefinido: antes,
@@ -266,7 +444,7 @@ function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim){
 
     return {
       veiculo: v, status, saida, previsaoChegada, decorridoAB,
-      motoristaNome: nameOf(pessoas, v.motoristaId),
+      motoristaNome: nameOf(pessoas, condutorAtivoPorVeiculo?.[v.id] || v.motoristaId),
       proprietarioNome: nameOf(pessoas, v.proprietarioId),
       sentido: COOP.ROTA,
       atualizadaEm: sim?.atualizadaEm || null,

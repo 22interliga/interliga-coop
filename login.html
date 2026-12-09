@@ -21,7 +21,10 @@
     transition:all .25s;display:flex;flex-direction:column;align-items:center;gap:8px
   }
   .role-btn:hover{ border-color:#2a3f86;background:#f7faff }
-  .role-btn i{ font-size:28px }
+  .role-btn i{ display:flex }
+  .role-btn .ic{ width:28px;height:28px;margin:0 }
+  .person-btn .ic{ width:16px;height:16px;vertical-align:-3px;margin-right:6px }
+  .demo-badge .ic{ width:14px;height:14px;vertical-align:-2px;margin-right:4px }
   .people{ display:grid;grid-template-columns:1fr;gap:8px;margin-top:24px }
   .person-btn{
     padding:14px;border-radius:10px;border:1px solid var(--hair);background:#f7f8fa;
@@ -38,7 +41,7 @@
 <div class="login-box">
   <div class="logo">COOP<small>Demonstração</small></div>
   
-  <div class="demo-badge">🧪 Modo de demonstração · dados de teste</div>
+  <div class="demo-badge" id="demoBadge">Modo de demonstração · dados de teste</div>
   
   <div class="intro" id="intro">
     Escolha seu perfil para acessar o sistema. Cada um tem uma visão diferente da operação.
@@ -46,16 +49,16 @@
 
   <div id="roleSelect">
     <div class="roles">
-      <button class="role-btn" data-role="Administrador"><i>🔐</i>Admin</button>
-      <button class="role-btn" data-role="Presidente"><i>👔</i>Presidente</button>
-      <button class="role-btn" data-role="Supervisor"><i>👨‍💼</i>Operação</button>
-      <button class="role-btn" data-role="Fiscal"><i>📋</i>Fiscal</button>
-      <button class="role-btn" data-role="Proprietário"><i>🔑</i>Proprietário</button>
-      <button class="role-btn" data-role="Motorista"><i>🚗</i>Motorista</button>
+      <button class="role-btn" data-role="Administrador" data-icon="admin"><i></i>Admin</button>
+      <button class="role-btn" data-role="Presidente" data-icon="presidente"><i></i>Presidente</button>
+      <button class="role-btn" data-role="Supervisor" data-icon="operacao"><i></i>Operação</button>
+      <button class="role-btn" data-role="Fiscal" data-icon="fiscal"><i></i>Fiscal</button>
+      <button class="role-btn" data-role="Proprietário" data-icon="key"><i></i>Proprietário</button>
+      <button class="role-btn" data-role="Motorista" data-icon="bus"><i></i>Motorista</button>
     </div>
   </div>
 
-  <a href="painel-tv.html" target="_blank" style="display:block;margin-top:20px;font-size:12px;color:#6b7683;text-decoration:none">📺 Abrir painel de TV (tela de monitoramento, sem login)</a>
+  <a href="painel-tv.html" target="_blank" style="display:block;margin-top:20px;font-size:12px;color:#6b7683" id="tvLink">Abrir painel de TV (tela de monitoramento, sem login)</a>
 
   <div id="personSelect" style="display:none">
     <div style="margin-bottom:16px">
@@ -77,6 +80,13 @@ let PES=[];
   await seedIfEmpty();
   PES = await DB.all("pessoas");
 
+  // CMD003 seção 01: emojis trocados pelo mesmo sistema de ícones SVG
+  // (icon(), app.js) usado no resto do app — precisam ser injetados aqui
+  // porque os botões já existem como HTML estático na página.
+  $$("#roleSelect .role-btn").forEach(btn => { btn.querySelector("i").innerHTML = icon(btn.dataset.icon); });
+  $("#demoBadge").innerHTML = icon("warn") + "Modo de demonstração · dados de teste";
+  $("#tvLink").innerHTML = icon("tv") + "Abrir painel de TV (tela de monitoramento, sem login)";
+
   $$("#roleSelect .role-btn").forEach(btn => {
     btn.onclick = async () => {
       const role = btn.dataset.role;
@@ -87,7 +97,7 @@ let PES=[];
       $("#personSelect").style.display = "block";
       $("#selRole").textContent = role;
       $("#peopleList").innerHTML = people.map(p => 
-        `<button class="person-btn" data-id="${p.id}" data-nome="${esc(p.nome)}" data-role="${role}">👤 ${esc(p.nome)}</button>`
+        `<button class="person-btn" data-id="${p.id}" data-nome="${esc(p.nome)}" data-role="${role}">${icon("user")}${esc(p.nome)}</button>`
       ).join("");
       
       $$("#peopleList .person-btn").forEach(pb => {

@@ -17,6 +17,7 @@
   <div class="tabs" id="propTabs">
     <button class="active" data-tab="operacao">Operação do dia</button>
     <button data-tab="mapa">Mapa</button>
+    <button data-tab="motoristas">Motoristas</button>
     <button data-tab="historico">Histórico</button>
     <button data-tab="penalidades">Penalidades</button>
     <button data-tab="financeiro">Financeiro</button>
@@ -30,6 +31,11 @@
   <div class="panel" id="mapa">
     <div class="banner">Mostra só os veículos deste proprietário — isolamento entre proprietários e entre cooperativas.</div>
     <div class="card"><div class="card-b"><div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div></div></div>
+  </div>
+
+  <div class="panel" id="motoristas">
+    <div class="banner">Só o proprietário do veículo (ou o responsável que ele designar) pode autorizar, bloquear ou trocar os motoristas de um veículo — a Operação só visualiza quem está conduzindo agora.</div>
+    <div id="motoristasList" class="mt"></div>
   </div>
 
   <div class="panel" id="historico">
@@ -75,7 +81,10 @@ boot("proprietario.html", async ()=>{
 
   const [veiculos, pessoas] = await Promise.all([DB.all("veiculos"), DB.all("pessoas")]);
   PES = pessoas;
-  MEUS_VEICULOS = veiculos.filter(v => v.proprietarioId === user.id).map(v => v.id);
+  // CMD003 retificação: um "responsável autorizado" designado pelo
+  // proprietário também administra os veículos dele (gestão de motoristas
+  // incluída) — por isso MEUS_VEICULOS inclui também veiculo.responsavelId.
+  MEUS_VEICULOS = veiculos.filter(v => v.proprietarioId === user.id || v.responsavelId === user.id).map(v => v.id);
 
   $("#dataOp").valueAsDate = new Date();
   $("#dataOp").onchange = carregarOperacaoDoDia;
@@ -88,12 +97,92 @@ boot("proprietario.html", async ()=>{
 
   await renderMinhasPenalidades();
   await renderFinanceiro(thisMonth);
+  await renderMotoristas();
 });
+
+// CMD003 retificação — "responsabilidade sobre motoristas": autorizar,
+// bloquear e designar responsável é do proprietário (ou do responsável que
+// ele já tenha designado), nunca da Operação. Esta aba só aparece/funciona
+// no portal do Proprietário.
+async function renderMotoristas(){
+  const user = getUser();
+  const veiculos = (await DB.all("veiculos")).filter(v => MEUS_VEICULOS.includes(v.id));
+  const motoristas = PES.filter(p => p.tipo === "Motorista");
+  const proprietarios = PES.filter(p => p.tipo === "Proprietário");
+
+  let html = "";
+  for(const v of veiculos){
+    const souTitular = v.proprietarioId === user.id;
+    const auts = await Condutores.listarPorVeiculo(v.id);
+    const sessaoAtiva = await Sessoes.ativaPara(v.id);
+    const naoAutorizados = motoristas.filter(m => !auts.some(a=>a.motoristaId===m.id && a.status==="ativo"));
+
+    html += `<div class="card mb">
+      <div class="card-h"><h3>${esc(v.prefixo)} — ${esc(v.placa)}</h3>
+        ${sessaoAtiva ? `<span class="chip go"><i></i>Em condução: ${esc(nameOf(PES, sessaoAtiva.motoristaId))}</span>` : `<span class="chip mut"><i></i>Sem condutor ativo</span>`}</div>
+      <div class="card-b">
+        <div class="k" style="font-size:11px;color:var(--muted);text-transform:uppercase;margin-bottom:6px">Motoristas autorizados</div>
+        ${auts.length ? auts.map(a=>`<div class="list-row">
+            <span>${esc(nameOf(PES,a.motoristaId))} ${a.status==="bloqueado"?'<span class="chip stop" style="margin-left:6px"><i></i>Bloqueado</span>':'<span class="chip go" style="margin-left:6px"><i></i>Ativo</span>'}</span>
+            <button class="btn ghost sm" data-aut="${a.id}" data-acao="${a.status==='ativo'?'bloquear':'reativar'}">${a.status==='ativo'?'Bloquear':'Reativar'}</button>
+          </div>`).join("") : `<div class="table-empty">Nenhum motorista autorizado ainda.</div>`}
+
+        <div class="field mt" style="max-width:360px">
+          <label>Autorizar novo motorista</label>
+          <div class="btn-row">
+            <select class="input" id="selNovoMot_${v.id}" style="flex:1">${naoAutorizados.map(m=>`<option value="${m.id}">${esc(m.nome)}</option>`).join("") || `<option value="">Nenhum motorista disponível</option>`}</select>
+            <button class="btn" data-autorizar="${v.id}" ${!naoAutorizados.length?"disabled":""}>Autorizar</button>
+          </div>
+        </div>
+
+        ${souTitular ? `<div class="field mt" style="max-width:360px">
+          <label>Responsável autorizado pela gestão deste veículo (opcional)</label>
+          <div class="btn-row">
+            <select class="input" id="selResp_${v.id}" style="flex:1">
+              <option value="">Nenhum — só eu administro</option>
+              ${proprietarios.filter(p=>p.id!==user.id).map(p=>`<option value="${p.id}" ${v.responsavelId===p.id?"selected":""}>${esc(p.nome)}</option>`).join("")}
+            </select>
+            <button class="btn ghost" data-definirresp="${v.id}">Salvar</button>
+          </div>
+          <div class="hint mt">Quem você designar aqui também passa a poder autorizar/bloquear motoristas deste veículo.</div>
+        </div>` : `<div class="hint mt">Você administra este veículo como responsável designado pelo proprietário.</div>`}
+      </div>
+    </div>`;
+  }
+  $("#motoristasList").innerHTML = html || `<div class="table-empty">Nenhum veículo sob sua gestão.</div>`;
+
+  $$("#motoristasList [data-aut]").forEach(btn=>{
+    btn.onclick = async () => {
+      try{
+        if(btn.dataset.acao==="bloquear") await Condutores.bloquear(btn.dataset.aut, user.id);
+        else { const a = (await DB.all("autorizacoesMotorista")).find(x=>x.id===btn.dataset.aut); await Condutores.autorizar(a.veiculoId, a.motoristaId, user.id); }
+        toast("Atualizado"); await renderMotoristas();
+      } catch(e){ toast(e.message,"stop"); }
+    };
+  });
+  $$("#motoristasList [data-autorizar]").forEach(btn=>{
+    btn.onclick = async () => {
+      const veiculoId = btn.dataset.autorizar;
+      const motoristaId = $("#selNovoMot_"+veiculoId).value;
+      if(!motoristaId) return;
+      try{ await Condutores.autorizar(veiculoId, motoristaId, user.id); toast("Motorista autorizado"); await renderMotoristas(); }
+      catch(e){ toast(e.message,"stop"); }
+    };
+  });
+  $$("#motoristasList [data-definirresp]").forEach(btn=>{
+    btn.onclick = async () => {
+      const veiculoId = btn.dataset.definirresp;
+      const responsavelId = $("#selResp_"+veiculoId).value;
+      try{ await Condutores.definirResponsavel(veiculoId, responsavelId, user.id); toast("Responsável atualizado"); await renderMotoristas(); }
+      catch(e){ toast(e.message,"stop"); }
+    };
+  });
+}
 
 async function initMapaProp(){
   if(mapaProp) return;
   const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
-  mapaProp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
+  mapaProp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);
   const date = T.today();
   await FILA.build(date, ROTA_PADRAO);
   Simulador.start(date, posicoes => Mapa.atualizarFrota(mapaProp, posicoes, MEUS_VEICULOS));
@@ -106,22 +195,24 @@ async function carregarOperacaoDoDia(){
   if(!meusFila.length){ $("#veiculosOpList").innerHTML = `<div class="table-empty">Nenhum veículo escalado para esta data.</div>`; return; }
 
   const veiculos = await DB.all("veiculos");
-  $("#veiculosOpList").innerHTML = meusFila.map(f=>{
+  const linhas = await Promise.all(meusFila.map(async f=>{
     const v = veiculos.find(x=>x.id===f.veiculoId)||{};
     const finalizado = f.paradas.every(p=>p.real);
     const status = finalizado ? "Finalizado" : f.paradas[0].real ? "Em viagem" : "Aguardando saída";
+    const condutorId = await Sessoes.motoristaAtualId(f.veiculoId);
     return `<div class="card mb">
       <div class="card-h"><h3>${esc(v.prefixo||f.veiculoId)}</h3><span class="chip ${finalizado?'mut':f.paradas[0].real?'go':'warn'}"><i></i>${status}</span></div>
       <div class="card-b">
         <div class="grid g-3 mb">
           <div><div class="muted" style="font-size:11px;text-transform:uppercase">Saída prevista</div><b>${f.paradas[0]?.previsto||"—"}</b></div>
-          <div><div class="muted" style="font-size:11px;text-transform:uppercase">Motorista</div><b>${esc(nameOf(PES,v.motoristaId))}</b></div>
-          <div><div class="muted" style="font-size:11px;text-transform:uppercase">Cobrador</div><b>${esc(nameOf(PES,v.cobradorId))}</b></div>
+          <div><div class="muted" style="font-size:11px;text-transform:uppercase">Motorista em condução</div><b>${esc(nameOf(PES,condutorId))}</b></div>
+          <div><div class="muted" style="font-size:11px;text-transform:uppercase">Cobrador cadastrado</div><b>${esc(nameOf(PES,v.cobradorId))}</b></div>
         </div>
         ${f.paradas.map((p,pi)=>`<div class="list-row"><span>${pi+1}. ${esc(p.nome)}</span><b class="num">${p.real||p.previsto}</b></div>`).join("")}
       </div>
     </div>`;
-  }).join("");
+  }));
+  $("#veiculosOpList").innerHTML = linhas.join("");
 }
 
 async function carregarHistorico(){

@@ -58,4 +58,14 @@ window.COOP = {
   // silenciosamente pelo sistema.
   PENALIDADE_ARREDONDAMENTO: "floor",            // floor | ceil | round (minutos fracionados)
   PENALIDADE_FILA_INSUFICIENTE: "maximo-disponivel", // maximo-disponivel | so-registra
+
+  // CMD003 seção 04 — "proteger links individuais e QR Codes...com validade
+  // e escopo por viagem": assina o link de acompanhamento (viagem.html) com
+  // um hash simples + expiração, pra não ficar um link eterno que vale pra
+  // qualquer data/veículo só de trocar a querystring. Isto NÃO é segurança
+  // de produção (o segredo roda no próprio navegador, visível a quem abrir
+  // o código-fonte) — numa operação real, a assinatura teria que ser gerada
+  // por um backend com um segredo que o cliente nunca vê.
+  LINK_VIAGEM_SEGREDO: "demo-interliga-coop-2026",
+  LINK_VIAGEM_VALIDADE_HORAS: 24,
 };

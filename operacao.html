@@ -199,24 +199,36 @@ async function loadFila(){
 
 function renderFila(fila){
   const nowM = T.now();
+  // CMD003 seção 01 — mesma correção de "viagens antigas presas": o
+  // seletor de data (#opDate) permite ver qualquer dia; comparar o
+  // relógio de agora com o horário de uma data diferente de hoje não faz
+  // sentido e travava tudo em "No horário"/"Atrasado" indefinidamente.
+  const date = $("#opDate").value;
+  const ehHoje = date === T.today();
   $("#filaContainer").innerHTML = fila.length ? fila.slice().sort((a,b)=>a.filaPosicao-b.filaPosicao).map(f=>{
     const v = VEIC.find(x=>x.id===f.veiculoId)||{};
     const p0 = f.paradas[0];
     const finalizado = f.paradas.every(p=>p.real);
-    const atrasoBruto = nowM - T.toMin(p0.previsto);
-    const late = !p0.real && atrasoBruto > COOP.TOLERANCIA_MIN && atrasoBruto <= (COOP.ATRASO_MAX_EXIBICAO_MIN||180);
+    const atrasoBruto = ehHoje ? nowM - T.toMin(p0.previsto) : 0;
+    const late = ehHoje && !p0.real && atrasoBruto > COOP.TOLERANCIA_MIN && atrasoBruto <= (COOP.ATRASO_MAX_EXIBICAO_MIN||180);
+    const semRegistro = !ehHoje && !p0.real && date < T.today();
     const status = finalizado ? '<span class="chip mut"><i></i>Finalizado</span>'
       : p0.real ? '<span class="chip brand"><i></i>Saiu</span>'
       : late ? '<span class="chip stop"><i></i>Atrasado</span>'
+      : semRegistro ? '<span class="chip mut"><i></i>Sem registro</span>'
       : '<span class="chip go"><i></i>No horário</span>';
     const podeLiberarSaida = !p0.real;
-    return `<div class="board-row" style="grid-template-columns:52px 1fr 90px 90px 140px 150px">
+    // CMD003 seção 03 — operação contínua: só oferece "retornar à fila" para
+    // o dia de hoje (reabrir uma viagem concluída de uma data passada não
+    // faz sentido operacional, é só histórico).
+    const podeRetornar = ehHoje && finalizado;
+    return `<div class="board-row" style="grid-template-columns:52px 1fr 90px 90px 140px 170px">
       <span class="ord">${f.filaPosicao}</span>
-      <div><div class="pfx">${esc(v.prefixo||"?")}</div><div class="who">${esc(v.modelo||"")} · ${esc(nameOf(PES,v.motoristaId))}</div></div>
+      <div><div class="pfx">${esc(v.prefixo||"?")}${f.viagemNum>1?` <span class="chip brand" style="padding:1px 6px;font-size:10px"><i></i>${f.viagemNum}ª viagem</span>`:""}</div><div class="who">${esc(v.modelo||"")} · ${esc(nameOf(PES,v.motoristaId))}</div></div>
       <div class="time">${p0.previsto}<small>PREVISTO</small></div>
       <div class="time">${p0.real||"—"}<small>REAL</small></div>
       <div class="right">${status}</div>
-      <div class="right">${podeLiberarSaida?`<button class="btn sm ghost" data-liberar="${f.veiculoId}">${icon("play")}Lotação atingida</button>`:""}</div>
+      <div class="right">${podeLiberarSaida?`<button class="btn sm ghost" data-liberar="${f.veiculoId}">${icon("play")}Lotação atingida</button>`:""}${podeRetornar?`<button class="btn sm ghost" data-retornar="${f.veiculoId}">${icon("play")}Retornar à fila</button>`:""}</div>
     </div>`;
   }).join("") : `<div class="board-empty">Sem fila para esta data.</div>`;
 
@@ -229,12 +241,21 @@ function renderFila(fila){
       await loadFila();
     };
   });
+  $$("#filaContainer [data-retornar]").forEach(btn=>{
+    btn.onclick = async () => {
+      try{
+        const row = await FILA.retornarAFila($("#opDate").value, btn.dataset.retornar);
+        toast(`Veículo de volta à fila — ${row.viagemNum}ª viagem, posição ${row.filaPosicao}`);
+      } catch(e){ toast(e.message,"stop"); }
+      await loadFila();
+    };
+  });
 }
 
 async function initMapaOp(){
   if(!mapaOp){
     const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
-    mapaOp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem));
+    mapaOp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);
   }
   await renderFrota();
   $("#simStartBtn").onclick = async () => {
@@ -249,14 +270,17 @@ async function initMapaOp(){
 async function renderFrota(posicoesSim){
   const date = $("#opDate").value || T.today();
   const fila = await FILA.get(date);
-  const linhas = montarLinhasFrota(VEIC, fila, PES, posicoesSim || Simulador.cacheVisual);
+  const linhas = montarLinhasFrota(VEIC, fila, PES, posicoesSim || Simulador.cacheVisual, date, await condutoresAtivosMapa());
   $("#frotaKpis").innerHTML = frotaKpisHTML(linhas);
   $("#frotaLegenda").innerHTML = frotaLegendaHTML();
   $("#frotaTable").innerHTML = frotaTabelaHTML(linhas, $("#filtroStatus").value);
   $$("#frotaTable [data-veiculo]").forEach(tr=>{
-    tr.onclick = () => {
-      const l = linhas.find(x=>x.veiculo.id===tr.dataset.veiculo);
-      const sim = (posicoesSim||Simulador.cacheVisual)?.[tr.dataset.veiculo];
+    tr.onclick = () => abrirFichaVeiculo(tr.dataset.veiculo, VEIC, PES);
+  });
+  $$("#frotaTable [data-mapa]").forEach(btn=>{
+    btn.onclick = e => {
+      e.stopPropagation();
+      const sim = (posicoesSim||Simulador.cacheVisual)?.[btn.dataset.mapa];
       if(mapaOp && sim) mapaOp.panTo([sim.lat, sim.lng]);
       else toast("Sem posição ao vivo — inicie a simulação para centralizar no mapa","warn");
     };

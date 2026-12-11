@@ -7,13 +7,22 @@ const json = (data,status=200) => Response.json(data,{status,headers:{
 }});
 const error = (message,status) => json({error:message},status);
 const privateHeaders = {
-  'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
-  /* CMD004-E (correção): a interface comercial completa (mapa.js) carrega
-     Leaflet de um CDN e os tiles do OpenStreetMap em subdomínios a/b/c —
+  'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+  /* CMD004-E (correção): o 403 "Access blocked" nos tiles do OpenStreetMap
+     não era um bloqueio arbitrário — a política oficial de uso dos tiles
+     (wiki.openstreetmap.org/wiki/Tile_usage_policy) bane automaticamente
+     quem não envia Referer. 'Referrer-Policy: no-referrer' (usado só nas
+     respostas JSON da API, onde não há tiles) suprimia esse cabeçalho em
+     toda a página; aqui ele é relaxado para strict-origin-when-cross-origin,
+     que ainda não revela caminho nem parâmetros, só a origem do site — o
+     suficiente para a OSM identificar o site, como a própria política pede,
+     sem contornar o bloqueio nem expor dado algum do usuário. A atribuição
+     "© OpenStreetMap" já está no mapa (mapa.js), satisfazendo o resto da
+     política. Leaflet vem de um CDN e os tiles vêm em subdomínios a/b/c —
      por isso script-src/style-src precisam do unpkg.com e img-src precisa
-     do curinga de subdomínio, além do próprio domínio para os ícones/SVG
-     embutidos nas telas. connect-src fica restrito à própria origem: o
+     do curinga de subdomínio. connect-src fica restrito à própria origem: o
      frontend nunca fala com outro servidor além deste Worker. */
+  'Referrer-Policy':'strict-origin-when-cross-origin',
   'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com https://*.tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
 const retention = env => Math.max(1,Math.min(24,Number(env.RETENTION_HOURS)||24))*3600000;

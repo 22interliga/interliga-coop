@@ -4,6 +4,13 @@ compatibility_date = "2026-12-11"
 workers_dev = true
 preview_urls = false
 
+# Gera cloudflare/assets/ a partir da candidata antes de cada deploy — nunca
+# faça "wrangler deploy" sem isso, ou o Worker publica uma cópia velha da
+# interface (foi exatamente o bug do CMD004-E: editar prepare.mjs/gps-real.js
+# e esquecer de reexecutar antes do deploy).
+[build]
+command = "node cloudflare/prepare.mjs"
+
 [assets]
 directory = "./assets"
 binding = "ASSETS"

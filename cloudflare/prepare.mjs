@@ -16,18 +16,23 @@ mkdirSync(assets, { recursive: true });
 const copiarDireto = [
   'styles.css', 'acesso.css', 'acesso.js', 'config.js', 'db.js', 'app.js', 'mapa.js',
   'modalidade.js', 'penalidades.js', 'simulador.js', 'telemetria.js',
-  'index.html', 'cadastros.html', 'cobrancas.html', 'financeiro.html', 'fiscal.html',
-  'motorista.html', 'presidente.html', 'isolamento.html', 'simulacao-comercial.html', 'viagem.html',
+  'index.html', 'cadastros.html', 'cobrancas.html', 'financeiro.html',
+  'isolamento.html', 'simulacao-comercial.html', 'viagem.html',
   'manifest.json', 'icon.svg', 'marca-interliga.webp', 'transporte-coop.webp',
 ];
 for (const nome of copiarDireto) copyFileSync(new URL(nome, root), new URL(nome, assets));
 copyFileSync(new URL('gps-real.js', import.meta.url), new URL('gps-real.js', assets));
 
+// Alguns arquivos da candidata estão em LF, outros em CRLF (histórico misto
+// de edições) — a âncora tolera \r opcional antes de cada \n para não
+// depender da terminação de linha de cada arquivo.
 const patch = (nome, pares) => {
   let html = readFileSync(new URL(nome, root), 'utf8');
   for (const [de, para] of pares) {
-    if (!html.includes(de)) throw new Error(`Âncora não encontrada em ${nome}: ${de.slice(0, 60)}`);
-    html = html.replace(de, para);
+    const re = new RegExp(de.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\n/g, '\\r?\\n'), 'g');
+    const achados = html.match(re);
+    if (!achados || achados.length !== 1) throw new Error(`Âncora não encontrada (ou duplicada) em ${nome}: ${de.slice(0, 60)}`);
+    html = html.replace(re, () => para);
   }
   writeFileSync(new URL(nome, assets), html);
 };
@@ -83,11 +88,100 @@ patch('painel-tv.html', [[
 ]]);
 
 patch('proprietario.html', [[
+  '<div class="card"><div class="card-b"><div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div></div></div>',
+  `<div class="card"><div class="card-b"><div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div></div></div>
+    <div class="card mt" id="gpsRealTurnos" hidden>
+      <div class="card-h"><h3>Turnos reais · piloto GPS</h3></div>
+      <div class="card-b">
+        <div id="gpsRealTurnoLista"></div>
+        <form id="gpsRealTurnoForm" class="mt">
+          <div class="field"><label>Veículo</label><select class="input" name="vehicle">
+            <option value="PILOTO-01">PILOTO-01</option><option value="PILOTO-02">PILOTO-02</option><option value="PILOTO-03">PILOTO-03</option>
+          </select></div>
+          <div class="field"><label>Motorista</label><select class="input" name="driver">
+            <option value="motorista">motorista</option><option value="motorista02">motorista02</option><option value="motorista03">motorista03</option>
+          </select></div>
+          <div class="field"><label>Duração (horas, até 8)</label><input class="input" name="horas" type="number" min="1" max="8" value="4" required></div>
+          <button class="btn primary mt">Autorizar turno real</button>
+        </form>
+        <p id="gpsRealTurnoStatus" class="access-note"></p>
+      </div>
+    </div>`,
+], [
   'mapaProp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);',
-  'mapaProp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);\n  window.GPSReal?.acompanhar(mapaProp);',
+  `mapaProp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);
+  window.GPSReal?.acompanhar(mapaProp);
+  if(window.GPSReal?.ativo() && GPSReal.papel()==="proprietario") montarTurnosReais();`,
 ], [
   '<script src="mapa.js"></script>',
-  '<script src="mapa.js"></script>\n<script src="gps-real.js"></script>',
+  `<script src="mapa.js"></script>
+<script src="gps-real.js"></script>
+<script>
+async function montarTurnosReais(){
+  const painel = document.getElementById("gpsRealTurnos"); if(!painel) return;
+  painel.hidden = false;
+  const atualizarLista = async () => {
+    try{
+      const frota = await GPSReal.chamar("/frota");
+      document.getElementById("gpsRealTurnoLista").innerHTML = frota.map(f =>
+        \`<div class="list-row"><span><b>\${f.vehicle}</b></span><b>\${f.driver?("em turno · "+f.driver):"sem turno"}</b></div>\`
+      ).join("");
+    }catch(e){ /* próxima atualização tenta de novo */ }
+  };
+  await atualizarLista();
+  document.getElementById("gpsRealTurnoForm").onsubmit = async e => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const horas = Number(f.get("horas")) || 4;
+    const start = Date.now();
+    const status = document.getElementById("gpsRealTurnoStatus");
+    try{
+      await GPSReal.autorizarTurno({ vehicle:f.get("vehicle"), driver:f.get("driver"), start, end: start+horas*3600000 });
+      status.textContent = "Turno real autorizado — já visível para o motorista e para o APK.";
+      await atualizarLista();
+    }catch(err){ status.textContent = err.message; }
+  };
+}
+</script>`,
+]]);
+
+patch('motorista.html', [[
+  '<div class="banner">Demonstração com posições simuladas. GPS do motorista pendente.</div>',
+  '<div class="banner" id="bannerMotorista">Demonstração com posições simuladas. GPS do motorista pendente.</div>',
+], [
+  'boot("motorista.html", async ()=>{\n  const user = getUser();',
+  `boot("motorista.html", async ()=>{
+  const user = getUser();
+  if(window.GPSReal?.ativo()){
+    document.getElementById("bannerMotorista").textContent = "Acesso institucional · piloto GPS real. Use o aplicativo Android Interliga Coop Motorista para transmitir sua posição durante o turno autorizado.";
+    ["#motTabs","#hoje","#semana","#penalidades"].forEach(sel=>{ const el=$(sel); if(el) el.style.display="none"; });
+    try{
+      const turno = await GPSReal.chamar("/turno");
+      $("#conducaoCard").innerHTML = turno
+        ? \`<div class="card-h"><h3>Meu turno (GPS real)</h3><span class="chip go"><i></i>Autorizado</span></div>
+           <div class="card-b">
+             <div class="list-row"><span>Veículo</span><b>\${esc(turno.vehicle)}</b></div>
+             <div class="list-row"><span>Início</span><b>\${new Date(turno.start).toLocaleString("pt-BR")}</b></div>
+             <div class="list-row"><span>Término</span><b>\${new Date(turno.end).toLocaleString("pt-BR")}</b></div>
+             <div class="hint mt">Abra o aplicativo no celular para transmitir a posição real.</div>
+           </div>\`
+        : \`<div class="card-h"><h3>Meu turno (GPS real)</h3></div><div class="card-b table-empty">Nenhum turno autorizado agora. Fale com o proprietário.</div>\`;
+    }catch(e){ $("#conducaoCard").innerHTML = '<div class="card-b table-empty">Não foi possível consultar o turno real agora.</div>'; }
+    return;
+  }`,
+], [
+  '<script src="app.js"></script>',
+  '<script src="app.js"></script>\n<script src="gps-real.js"></script>',
+]]);
+
+patch('fiscal.html', [[
+  '<script src="app.js"></script>',
+  '<script src="app.js"></script>\n<script src="gps-real.js"></script>',
+]]);
+
+patch('presidente.html', [[
+  '<script src="app.js"></script>',
+  '<script src="app.js"></script>\n<script src="gps-real.js"></script>',
 ]]);
 
 console.log('Assets preparados em cloudflare/assets/ (interface comercial completa + ponte GPSReal).');

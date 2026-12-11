@@ -89,5 +89,35 @@
   async function autorizarTurno(dados){ return chamar("/turnos", dados); }
   async function encerrarTurno(id){ return chamar("/turnos/encerrar", { id }); }
 
+  /* app.js (renderTop) insere, em TODA página, a faixa fixa ".demo-ribbon"
+     ("Ambiente de demonstração — dados fictícios, sem GPS real") — com uma
+     sessão real essa frase fica incorreta (relatado pelo usuário: o aviso de
+     demonstração continuava aparecendo após login institucional). Em vez de
+     só escondê-la (o que apagaria o aviso sem dizer o que é real), ela é
+     reaproveitada com um texto que diz exatamente o que é real nesta
+     implantação (autenticação, turno e localização dos 3 veículos piloto) e
+     o que continua em modo de demonstração na mesma tela (fila, financeiro,
+     cadastro, fiscalização). app.js roda depois deste script (ordem das
+     tags <script>), então a faixa pode não existir ainda quando este código
+     executa — um MutationObserver aguarda ela aparecer, sem depender de
+     timing de DOMContentLoaded. */
+  function aplicarFaixa(){
+    if(document.getElementById("gpsRealFaixa")) return true;
+    const faixa = document.querySelector(".demo-ribbon");
+    if(!faixa) return false;
+    faixa.id = "gpsRealFaixa";
+    faixa.classList.remove("demo-ribbon");
+    faixa.style.cssText = "background:#fff4da;border-bottom:1px solid #e8c874;padding:6px 14px;font-size:12px;font-weight:400;text-align:left;color:#5a4418;display:block";
+    faixa.innerHTML = "<b>Piloto GPS real ativo</b> — PILOTO-01/02/03: autenticação, turno e GPS reais. Fila, financeiro, cadastro e fiscalização aqui continuam em demonstração.";
+    return true;
+  }
+  function rotular(){
+    if(!ativo() || aplicarFaixa()) return;
+    const obs = new MutationObserver(()=>{ if(aplicarFaixa()) obs.disconnect(); });
+    obs.observe(document.body, { childList:true });
+    setTimeout(()=>obs.disconnect(), 8000);
+  }
+  rotular();
+
   window.GPSReal = { ativo, papel, login, sair, acompanhar, parar, autorizarTurno, encerrarTurno, chamar, token };
 })();

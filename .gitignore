@@ -1,2 +1,9 @@
 node_modules/
 .claude/
+build-cmd004b/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.jks
+*.idsig
+setup-privado.json

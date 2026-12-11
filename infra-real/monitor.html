@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interliga Coop · GPS de homologação</title>
+<style>
+body{font:16px system-ui;color:#102a46;background:#eaf1f9;margin:0}main{max-width:1100px;margin:auto;padding:24px}h1{margin:0}
+form,article,section{background:white;padding:16px;border-radius:12px;margin:12px 0}label{display:inline-grid;gap:4px;margin:4px}
+button,input{font:inherit;padding:8px}button{background:#174a89;color:white;border:0;border-radius:8px;cursor:pointer}
+#mapa{position:relative;height:360px;overflow:hidden;background:#d9e9e6}#mapa img,#mapa span{position:absolute}
+#mapa span{background:#103e77;color:white;padding:4px 8px;border-radius:14px;white-space:nowrap;transform:translate(-50%,-50%)}
+#mapa span.antiga{background:#66552f}.notas{color:#3d5674}
+</style>
+<main><h1>Interliga Coop · GPS de homologação</h1>
+<p class="notas">Ambiente separado da demonstração comercial. A lista mostra somente posições recebidas por este servidor.</p>
+<form id="login"><label>Usuário<input id="nome" autocomplete="username" required></label><label>Senha<input id="senha" type="password" autocomplete="current-password" required></label><button>Entrar</button></form>
+<p id="estado" role="status">Aguardando identificação</p>
+<section id="painel" hidden>
+  <button id="sair">Sair</button>
+  <form id="escala" hidden><h2>Autorizar turno</h2>
+    <label>Veículo<input name="vehicle" required></label><label>Motorista<input name="driver" required></label>
+    <label>Início<input name="start" type="datetime-local" required></label><label>Fim<input name="end" type="datetime-local" required></label>
+    <button>Autorizar</button><output id="resultado"></output>
+  </form>
+  <label><input type="checkbox" id="tiles"> Carregar mapa de fundo OpenStreetMap</label>
+  <div id="mapa" aria-label="Mapa de posições"></div>
+  <small>Mapa de fundo opcional © <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">OpenStreetMap</a></small>
+  <div id="lista"></div>
+</section></main>
+<script>
+const $=id=>document.getElementById(id);
+let token="",stream,positions=[];
+function pixel(p,z){
+  const escala=256*2**z, seno=Math.sin(Math.max(-85,Math.min(85,p.lat))*Math.PI/180);
+  return [(p.lon+180)/360*escala,(.5-Math.log((1+seno)/(1-seno))/(4*Math.PI))*escala];
+}
+function render(){
+  const mapa=$("mapa");mapa.replaceChildren();$("lista").replaceChildren();
+  if(!positions.length){$("lista").textContent="Nenhuma posição recebida para este acesso.";return;}
+  const z=14,[x,y]=pixel(positions[0],z),left=x-mapa.clientWidth/2,top=y-mapa.clientHeight/2;
+  if($("tiles").checked){
+    for(let i=Math.floor(left/256);i<=Math.floor((left+mapa.clientWidth)/256);i++)
+      for(let j=Math.floor(top/256);j<=Math.floor((top+mapa.clientHeight)/256);j++){
+        if(i<0||i>=2**z||j<0||j>=2**z) continue;
+        const img=new Image(256,256);
+        img.alt="";img.style.left=(i*256-left)+"px";img.style.top=(j*256-top)+"px";
+        img.src="https://tile.openstreetmap.org/"+z+"/"+i+"/"+j+".png";mapa.append(img);
+      }
+  }
+  for(const p of positions){
+    const [px,py]=pixel(p,z), marca=document.createElement("span"), linha=document.createElement("article");
+    marca.textContent=p.vehicle;marca.className=p.fresh?"":"antiga";marca.style.left=(px-left)+"px";marca.style.top=(py-top)+"px";
+    linha.textContent=p.vehicle+" · "+(p.fresh?"GPS atualizado":"Última posição conhecida")+
+      " · "+p.lat.toFixed(6)+", "+p.lon.toFixed(6)+" · ±"+Math.round(p.accuracy)+" m · "+new Date(p.captured).toLocaleString("pt-BR");
+    mapa.append(marca);$("lista").append(linha);
+  }
+}
+async function api(path,method="GET",data,signal){
+  const headers=token?{Authorization:"Bearer "+token}:{};
+  if(data)headers["Content-Type"]="application/json";
+  return fetch(path,{method,headers,body:data?JSON.stringify(data):undefined,signal,cache:"no-store"});
+}
+async function conectar(signal){
+  while(!signal.aborted){
+    try{
+      const r=await api("/stream","GET",null,signal);
+      if(r.status===401){await sair();$("estado").textContent="Sessão encerrada. Entre novamente.";return;}
+      if(!r.ok)throw Error("Fluxo indisponível");
+      $("estado").textContent="Conectado ao servidor de homologação";
+      const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let buffer="";
+      for(;;){
+        const item=await reader.read();if(item.done)break;
+        buffer+=item.value;
+        let i;
+        while((i=buffer.indexOf("\n\n"))!==-1){
+          const evento=buffer.slice(0,i); buffer=buffer.slice(i+2);
+          if(evento.startsWith("data: ")){positions=JSON.parse(evento.slice(6));render();}
+        }
+      }
+    }catch(e){if(signal.aborted)return;}
+    $("estado").textContent="Conexão interrompida. Reconectando…";
+    positions=positions.map(p=>({...p,fresh:false}));render();
+    await new Promise(resolve=>setTimeout(resolve,2000));
+  }
+}
+async function sair(){
+  stream?.abort();const anterior=token;token="";positions=[];render();$("painel").hidden=true;$("login").hidden=false;
+  if(anterior) await fetch("/logout",{method:"POST",headers:{Authorization:"Bearer "+anterior}}).catch(()=>{});
+}
+$("login").onsubmit=async e=>{
+  e.preventDefault();
+  try{
+    const r=await api("/login","POST",{name:$("nome").value,password:$("senha").value});$("senha").value="";
+    const v=await r.json();if(!r.ok)throw Error(v.error);
+    token=v.token;$("escala").hidden=v.role!=="proprietario";$("painel").hidden=false;$("login").hidden=true;
+    stream=new AbortController();conectar(stream.signal);
+  }catch(e){$("estado").textContent=e.message;}
+};
+$("escala").onsubmit=async e=>{
+  e.preventDefault();
+  try{
+    const f=new FormData(e.target);
+    const r=await api("/turnos","POST",{vehicle:f.get("vehicle"),driver:f.get("driver"),start:+new Date(f.get("start")),end:+new Date(f.get("end"))});
+    const v=await r.json();$("resultado").textContent=r.ok?"Turno autorizado.":v.error;
+  }catch(e){$("resultado").textContent=e.message;}
+};
+$("sair").onclick=sair;$("tiles").onchange=render;addEventListener("resize",render);
+</script></html>

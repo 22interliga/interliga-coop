@@ -110,3 +110,47 @@ test("veículo alterna ida e volta e preserva a parada de fiscalização",async(
   assert.equal(proxima.paradas[0].parada,"origem");
   assert.equal(proxima.historicoViagens[1].sentido,"volta");
 });
+
+test("operação demonstrativa com 30 cadastrados, 28 ativos e três viagens por veículo",async()=>{
+  const ctx=ambiente(), {DB,FILA,Modalidade,T}=ctx;
+  ctx.COOP.ROTA_PADRAO="rota_candeias_madre";
+  const data="2026-12-11";
+  await ctx.seedIfEmpty();
+  const veiculos=await DB.all("veiculos");
+  assert.equal(veiculos.length,30);
+  assert.equal(veiculos.filter(v=>v.situacao==="Ativo").length,28);
+  assert.equal(veiculos.filter(v=>v.situacao!=="Ativo").length,2);
+  const fila=await FILA.build(data,ctx.COOP.ROTA_PADRAO);
+  assert.equal(fila.length,28);
+  T.now=()=>280;
+  assert.match((await Modalidade.autorizarLotacao(data,fila[0].veiculoId,"op",null)).erro,/justificativa/);
+  assert.equal((await Modalidade.autorizarLotacao(data,fila[0].veiculoId,"op",null,"Conexão operacional")).ok,true);
+  await Modalidade.set(data,"Alta demanda");
+  const capacidade=veiculos.find(v=>v.id===fila[0].veiculoId).capacidade;
+  assert.match((await Modalidade.autorizarLotacao(data,fila[1].veiculoId,"op",capacidade)).erro,/fila/);
+  assert.equal((await Modalidade.autorizarLotacao(data,fila[0].veiculoId,"op",capacidade)).ok,true);
+  const primeiro=fila[0].veiculoId;
+  await FILA.aplicarPenalidade(data,primeiro,10);
+  assert.equal((await FILA.get(data)).find(f=>f.veiculoId===primeiro).filaPosicao,11);
+  for(let rodada=0;rodada<3;rodada++){
+    const filas=await FILA.get(data);
+    for(const f of filas){
+      for(const p of f.paradas)p.real=p.previsto;
+      await FILA.saveRow(data,f);
+    }
+    const chegada=T.toMin(filas[0].paradas.at(-1).real);
+    await assert.rejects(FILA.retornarAFila(data,filas[0].veiculoId,{nowMin:chegada+1}),/Descanso mínimo/);
+    for(const f of filas){
+      const fim=T.toMin(f.paradas.at(-1).real);
+      await FILA.retornarAFila(data,f.veiculoId,{nowMin:fim+10});
+    }
+  }
+  const final=await FILA.build(data,ctx.COOP.ROTA_PADRAO);
+  assert.equal(final.length,28);
+  for(const f of final){
+    assert.equal(f.viagemNum,4);
+    assert.equal(f.sentido,"volta");
+    assert.equal(f.historicoViagens.map(v=>v.sentido).join(","),"ida,volta,ida");
+  }
+  assert.equal((await Modalidade.indicadores(data)).viagensConcluidas,84);
+});

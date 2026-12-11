@@ -343,6 +343,7 @@ async function abrirFichaVeiculo(veiculoId, veiculos, pessoas){
 // original. O caixa consolidado soma os dois e fecha certo; o histórico
 // mostra os dois lados da correção, não um buraco silencioso.
 async function estornarLancamento(financeiroId,motivo=""){
+  await window.Caixa?.exigirExercicioAberto(T.today());
   const original = await DB.get("financeiro", financeiroId);
   if(!original) throw new Error("Lançamento não encontrado.");
   if(original.status==="Pendente") throw new Error("Um lançamento pendente ainda não tem pagamento a estornar.");
@@ -437,7 +438,7 @@ function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim, data, cond
       // dia é iniciado (sim.atrasoMin, calculado pelo Simulador).
       else status = "aguardando";
 
-      const pB = row.paradas[Math.min(COOP.PONTO_B_INDEX ?? 2, row.paradas.length-1)];
+      const pB = row.paradas[window.FILA?.indiceFiscal(row) ?? Math.min(COOP.PONTO_B_INDEX ?? 2, row.paradas.length-1)];
       if(p0.real){
         const baseAB = T.toMin(p0.real);
         const fimAB = pB.real ? T.toMin(pB.real) : Math.min(nowM, baseAB + (COOP.TEMPO_AB_MIN||20) + 60);
@@ -449,7 +450,7 @@ function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim, data, cond
       veiculo: v, status, saida, previsaoChegada, decorridoAB,
       motoristaNome: nameOf(pessoas, condutorAtivoPorVeiculo?.[v.id] || v.motoristaId),
       proprietarioNome: nameOf(pessoas, v.proprietarioId),
-      sentido: COOP.ROTA,
+      sentido: row?.sentido==="volta" ? "Madre de Deus → Candeias" : COOP.ROTA,
       atualizadaEm: sim?.atualizadaEm || null,
       atrasoMin: sim?.atrasoMin || 0,
     };

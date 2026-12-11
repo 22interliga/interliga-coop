@@ -64,6 +64,23 @@
   };
 
   window.Caixa = {
+    async exigirExercicioAberto(data){
+      if(await DB.get("fechamentosCaixa",String(data).slice(0,4)))
+        throw new Error("Exercício encerrado. Registre correções no exercício corrente.");
+    },
+    async fecharExercicio(ano, responsavelId, hoje=T.today()){
+      if(!/^\d{4}$/.test(ano) || ano>=hoje.slice(0,4) || !responsavelId)
+        throw new Error("Selecione um exercício anterior e um responsável.");
+      const fechar = async ()=>{
+        const existente = await DB.get("fechamentosCaixa",ano);
+        if(existente) return existente;
+        const saldo = this.resumo(await DB.all("financeiro"),ano+"-01-01",ano+"-12-31",hoje);
+        const registro = await DB.put("fechamentosCaixa",{id:ano,...saldo,responsavelId,fechadoEm:new Date().toISOString()});
+        await window.logAuditAction?.("Exercício financeiro encerrado",ano);
+        return registro;
+      };
+      return window.navigator?.locks ? navigator.locks.request(key("caixa"),fechar) : fechar();
+    },
     quitada(c){ return ["quitado","paga","pago"].includes(String(c.situacao).trim().toLowerCase()); },
     resumo(lancamentos, inicio="", fim=T.today(), hoje=T.today()){
       const centavos = f => Math.round(Number(f.valor||0)*100);
@@ -87,6 +104,7 @@
         if(!c) throw new Error("Cobrança não encontrada.");
         if(this.quitada(c) !== reabrir) return false;
         const agora = Date.now(), hoje = T.today();
+        await this.exigirExercicioAberto(hoje);
         const numero = c.cicloPagamento || 1;
         const finId = "baixa_"+id+"_"+numero;
         if(reabrir){
@@ -117,6 +135,11 @@
   /* -------------------- lógica da fila com paradas -------------------- */
   window.FILA = {
     colFila(dateStr){ return "fila_"+dateStr; },
+    sentido(row){ return row?.sentido || "ida"; },
+    indiceFiscal(row){
+      const indice = Math.min(row.paradas.length-1,C.PONTO_B_INDEX ?? 2);
+      return this.sentido(row)==="volta" ? row.paradas.length-1-indice : indice;
+    },
     previsao(row, indice){
       const paradas = row.paradas;
       if (!paradas[0].real || !indice) return paradas[indice].previsto;
@@ -163,7 +186,8 @@
       const base = baseMinOverride ?? T.toMin(C.PRIMEIRA_SAIDA);
       const fila = eleg.map((v,i)=>{
         const anterior = porVeiculo[v.id];
-        const filaParadas = paradas.map((p,pi) => {
+        const ordenadas = this.sentido(anterior)==="volta" ? [...paradas].reverse() : paradas;
+        const filaParadas = ordenadas.map((p,pi) => {
           const paradaAnterior = anterior?.paradas?.find(x=>x.parada===p.id);
           return {
             parada: p.id,
@@ -236,11 +260,12 @@
       const novaPosicao = Math.max(...arrOrdenado.map(f=>f.filaPosicao||0)) + 1;
 
       row.historicoViagens = [...(row.historicoViagens||[]), {
-        viagemNum: row.viagemNum||1, paradas: row.paradas, liberacao:row.liberacao, finalizadoEm: Date.now()
+        viagemNum: row.viagemNum||1, sentido:this.sentido(row), paradas: row.paradas, liberacao:row.liberacao, finalizadoEm: Date.now()
       }];
       delete row.liberacao;
       row.viagemNum = (row.viagemNum||1) + 1;
-      row.paradas = row.paradas.map((p,pi)=>({ ...p, previsto: T.toHHMM(nowM + pi*C.INTERVALO_PARADA_MIN), real:"", registros:[] }));
+      row.sentido = this.sentido(row)==="ida" ? "volta" : "ida";
+      row.paradas = [...row.paradas].reverse().map((p,pi)=>({ ...p, ordem:pi+1, previsto: T.toHHMM(nowM + pi*C.INTERVALO_PARADA_MIN), real:"", registros:[] }));
       row.status = "aguardando";
       row.filaPosicao = novaPosicao;
 

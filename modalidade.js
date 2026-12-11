@@ -112,11 +112,11 @@
       const v = await DB.get("veiculos",veiculoId);
       if(!Number.isInteger(ocupacao) || ocupacao<=0 || ocupacao!==Number(v?.capacidade))
         return erro("Informe a lotação correspondente à capacidade autorizada.");
-      const primeira = fila.filter(f=>!f.paradas[0].real && !["cancelada","nao-realizada"].includes(f.status))
+      const primeira = fila.filter(f=>FILA.sentido(f)===FILA.sentido(row) && !f.paradas[0].real && !["cancelada","nao-realizada"].includes(f.status))
         .sort((a,b)=>a.filaPosicao-b.filaPosicao)[0];
       if(primeira?.id!==row.id) return erro("Aguarde a posição do veículo na fila.");
       const intervalo = COOP.INTERVALO_MIN_LOTACAO ?? 3;
-      if(fila.some(f=>f.paradas[0].real && agora-T.toMin(f.paradas[0].real)<intervalo))
+      if(fila.some(f=>FILA.sentido(f)===FILA.sentido(row) && f.paradas[0].real && agora-T.toMin(f.paradas[0].real)<intervalo))
         return erro("Aguarde o intervalo mínimo entre partidas.");
     }
     row.liberacao = {horario:T.toHHMM(agora),responsavelId,ocupacao,justificativa};

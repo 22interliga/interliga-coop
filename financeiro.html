@@ -34,6 +34,7 @@
       <label>Até <input class="input" id="finFim" type="date"></label>
       <label>Pesquisar <input class="input" id="finBusca" type="search" placeholder="Descrição ou categoria"></label>
       <button class="btn ghost" type="button" id="finImprimir">Imprimir prestação de contas</button>
+      <button class="btn ghost" type="button" id="finFechar" hidden>Encerrar exercício</button>
     </div>
     <div class="card-b fleet-scroll" id="lista"></div>
   </div>
@@ -89,6 +90,18 @@ boot("financeiro.html", async ()=>{
   for(const id of ["#finInicio","#finFim"]) $(id).onchange=()=>{periodo.value="custom";render();};
   $("#finBusca").oninput=render;
   $("#finImprimir").onclick=()=>print();
+  if(getUser().tipo==="Administrador"){
+    $("#finFechar").hidden=false;
+    $("#finFechar").onclick=async()=>{
+      const ano=prompt("Ano anterior a encerrar (AAAA):",String(Number(T.today().slice(0,4))-1))?.trim();
+      if(!ano) return;
+      if(!confirm(`Encerrar o exercício ${ano} e registrar o saldo final?`)) return;
+      try{
+        await Caixa.fecharExercicio(ano,getUser().id);
+        toast(`Exercício ${ano} encerrado.`,"go");
+      }catch(error){toast(error.message,"stop");}
+    };
+  }
   const pessoas=await DB.all("pessoas");
   $("#fCooperado").replaceChildren(new Option("Selecione",""),...pessoas.filter(p=>p.tipo==="Proprietário").map(p=>new Option(p.nome,p.id)));
   await load(); configurar();
@@ -101,6 +114,10 @@ async function save(){
   const data=$("#fData").value, pagamento=$("#fPagamento").value;
   if(!data) return toast("Informe a data do lançamento","stop");
   if(pagamento>T.today()) return toast("Use o vencimento para pagamentos futuros","stop");
+  try{
+    await Caixa.exigirExercicioAberto(data);
+    if(pagamento) await Caixa.exigirExercicioAberto(pagamento);
+  }catch(error){return toast(error.message,"stop");}
   await DB.put("financeiro",{tipo,valor,descricao:$("#fDesc").value||tipo,data,pagamento,
     status:pagamento?"Liquidado":"Pendente",categoria:$("#fCategoria").value,
     competencia:$("#fCompetencia").value,vencimento:$("#fVencimento").value,

@@ -30,6 +30,8 @@
   .tv-head,.tv-controls{flex-wrap:wrap;gap:8px}
   :fullscreen .tv-board{overflow:hidden}
   :fullscreen .tv-search{display:none}
+  .tv.modo-tv .tv-board{overflow:hidden}
+  .tv.modo-tv .tv-search{display:none}
   @media(max-width:800px){
     .tv-body{grid-template-columns:1fr;grid-template-rows:minmax(120px,1fr) minmax(120px,1fr);gap:8px}
     .tv-kpis .tv-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -61,6 +63,7 @@
       </select></label>
       <button id="btnIniciar">Iniciar</button>
       <button id="btnPausar">Pausar</button>
+      <button id="btnRodizio" type="button" aria-pressed="false">Rotação da fila</button>
       <button id="btnRestaurar">Restaurar demonstração</button>
     </div>
     <div class="clock" id="clock">--:--:--</div>
@@ -110,6 +113,7 @@ async function bootTv(){
   const pontoB = (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem)[COOP.PONTO_B_INDEX ?? 2];
 
   let pagina=0;
+  const rotacionando = ()=>Boolean(document.fullscreenElement || $(".tv").classList.contains("modo-tv"));
   async function renderTudo(posicoesSim){
     const fila = (await FILA.build(date, ROTA_PADRAO)).slice().sort((a,b)=>a.filaPosicao-b.filaPosicao);
     veic = await DB.all("veiculos");
@@ -117,13 +121,14 @@ async function bootTv(){
     $("#tvKpis").innerHTML = frotaKpisHTML(linhas).replace('class="frota-kpis"','class="tv-kpis"');
 
     const porVeiculo = Object.fromEntries(linhas.map(l=>[l.veiculo.id,l]));
-    const consulta = document.fullscreenElement ? "" : $("#tvBusca").value.trim().toLowerCase();
+    const rotacao = rotacionando();
+    const consulta = rotacao ? "" : $("#tvBusca").value.trim().toLowerCase();
     const filtradas = fila.filter(f=>String(porVeiculo[f.veiculoId]?.veiculo.prefixo||"").toLowerCase().includes(consulta));
     const tamanho = Math.max(1,Math.floor($("#board").clientHeight/85));
     const total = Math.max(1,Math.ceil(filtradas.length/tamanho));
     const indice = pagina % total;
-    const visiveis = document.fullscreenElement ? filtradas.slice(indice*tamanho,(indice+1)*tamanho) : filtradas;
-    $("#tvPagina").textContent = document.fullscreenElement ? `${indice+1} / ${total}` : "";
+    const visiveis = rotacao ? filtradas.slice(indice*tamanho,(indice+1)*tamanho) : filtradas;
+    $("#tvPagina").textContent = rotacao ? `${indice+1} / ${total}` : "";
     $("#board").innerHTML = visiveis.length ? visiveis.map(f => {
       const v = veic.find(x=>x.id===f.veiculoId) || {};
       const p0 = f.paradas[0];
@@ -148,8 +153,14 @@ async function bootTv(){
 
   await renderTudo();
   $("#tvBusca").oninput=()=>renderTudo();
+  $("#btnRodizio").onclick = e=>{
+    const ligado = $(".tv").classList.toggle("modo-tv");
+    e.currentTarget.setAttribute("aria-pressed",String(ligado));
+    pagina=0;
+    renderTudo();
+  };
   document.addEventListener("fullscreenchange",()=>{pagina=0; renderTudo();});
-  setInterval(() => { if(document.fullscreenElement) pagina++; renderTudo(); }, 8000);
+  setInterval(() => { if(rotacionando()) pagina++; renderTudo(); }, 8000);
 
   function iniciarSimulacao(){ Simulador.start(date, posicoes => { Mapa.atualizarFrota(mapa, posicoes); renderTudo(posicoes); }); rodando=true; atualizarDot(); }
   function atualizarDot(){ $("#simDot").className = rodando ? "live-dot" : "paused-dot"; }

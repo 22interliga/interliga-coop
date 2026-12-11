@@ -147,7 +147,8 @@
       const v = veiculos.find(x => x.id === row.veiculoId);
       if(!v || v.situacao !== "Ativo") continue;
 
-      const pos = posicao(dateStr, row, coords, agora);
+      const coordenadas = row.sentido==="volta" ? [...coords].reverse() : coords;
+      const pos = posicao(dateStr, row, coordenadas, agora);
       cacheVisual[row.veiculoId] = { ...pos, veiculoId: row.veiculoId, prefixo: v.prefixo, atualizadaEm: agora };
 
       const proxima = proximaGravacao[row.veiculoId] || 0;
@@ -175,8 +176,8 @@
         // CMD002 seção 04: trecho A→B é penalizável; B→C é só fiscalizado.
         // Descobrimos o trecho pelo índice da parada seguinte em relação ao
         // ponto B configurado (COOP.PONTO_B_INDEX).
-        const idxProxima = coords.findIndex(p => p.id === pos.paradaAtualId);
-        const trecho = idxProxima >= 0 && idxProxima <= (COOP.PONTO_B_INDEX ?? 2) ? "A-B" : "B-C";
+        const idxProxima = coordenadas.findIndex(p => p.id === pos.paradaAtualId);
+        const trecho = idxProxima >= 0 && idxProxima <= FILA.indiceFiscal(row) ? "A-B" : "B-C";
 
         // CMD002 seção 04: falha de sinal/GPS deve gerar revisão, não
         // penalidade automática direta. Nesta demonstração (sempre simulada,

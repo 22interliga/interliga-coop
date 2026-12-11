@@ -312,7 +312,7 @@ async function saveParada(){
   const user = getUser();
 
   // Detecta atraso (não é na saída, só nas paradas intermediárias e destino)
-  const viagem = (await FILA.get(DATE)).find(f=>f.veiculoId===currentVeicId); if(!viagem || viagem.paradas[currentParadaIdx]?.real) return toast("Passagem já registrada ou indisponível","warn"); const origem = viagem.paradas[0].real; if(currentParadaIdx && (!origem || T.toMin(hora)<T.toMin(origem) || !viagem.paradas[currentParadaIdx-1].real || T.toMin(hora)<T.toMin(viagem.paradas[currentParadaIdx-1].real))) return toast("Confira a sequência e os horários das passagens","stop"); const atrasoMin = origem ? T.toMin(hora)-T.toMin(origem)-(COOP.TEMPO_AB_MIN??20) : 0; const eAtraso = currentParadaIdx===(COOP.PONTO_B_INDEX??2) && atrasoMin>0;
+  const viagem = (await FILA.get(DATE)).find(f=>f.veiculoId===currentVeicId); if(!viagem || viagem.paradas[currentParadaIdx]?.real) return toast("Passagem já registrada ou indisponível","warn"); const origem = viagem.paradas[0].real; if(currentParadaIdx && (!origem || T.toMin(hora)<T.toMin(origem) || !viagem.paradas[currentParadaIdx-1].real || T.toMin(hora)<T.toMin(viagem.paradas[currentParadaIdx-1].real))) return toast("Confira a sequência e os horários das passagens","stop"); const atrasoMin = origem ? T.toMin(hora)-T.toMin(origem)-(COOP.TEMPO_AB_MIN??20) : 0; const eAtraso = currentParadaIdx===FILA.indiceFiscal(viagem) && atrasoMin>0;
 
   // Registra a fiscalização
   const reg = {

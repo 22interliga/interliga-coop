@@ -224,7 +224,7 @@ function renderFila(fila){
     const podeRetornar = ehHoje && finalizado;
     return `<div class="board-row" style="grid-template-columns:52px 1fr 90px 90px 140px 170px">
       <span class="ord">${f.filaPosicao}</span>
-      <div><div class="pfx">${esc(v.prefixo||"?")}${f.viagemNum>1?` <span class="chip brand" style="padding:1px 6px;font-size:10px"><i></i>${f.viagemNum}ª viagem</span>`:""}</div><div class="who">${esc(v.modelo||"")} · ${esc(nameOf(PES,v.motoristaId))}</div></div>
+      <div><div class="pfx">${esc(v.prefixo||"?")}${f.viagemNum>1?` <span class="chip brand" style="padding:1px 6px;font-size:10px"><i></i>${f.viagemNum}ª viagem</span>`:""}</div><div class="who">${f.sentido==="volta"?"Volta":"Ida"} · ${esc(v.modelo||"")} · ${esc(nameOf(PES,v.motoristaId))}</div></div>
       <div class="time">${p0.previsto}<small>PREVISTO</small></div>
       <div class="time">${p0.real||"—"}<small>REAL</small></div>
       <div class="right">${status}</div>

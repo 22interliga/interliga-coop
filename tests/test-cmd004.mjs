@@ -76,3 +76,37 @@ test("saldo anterior atravessa o exercício e futuros ou pendentes ficam fora do
   assert.equal(resumo.saldo,80);
   assert.equal(resumo.pendentes,40);
 });
+
+test("fechamento anual preserva saldo e rejeita alterações retroativas",async()=>{
+  const {DB,Caixa}=ambiente();
+  await DB.put("financeiro",{valor:250,data:"2025-12-31"});
+  await DB.put("financeiro",{valor:-35,data:"2026-06-01"});
+  const fechamento=await Caixa.fecharExercicio("2026","admin","2027-01-01");
+  assert.equal(fechamento.saldoInicial,250);
+  assert.equal(fechamento.saldo,215);
+  assert.equal((await Caixa.fecharExercicio("2026","admin","2027-01-01")).fechadoEm,fechamento.fechadoEm);
+  await assert.rejects(Caixa.exigirExercicioAberto("2026-12-01"),/encerrado/);
+  await Caixa.exigirExercicioAberto("2027-01-01");
+});
+
+test("veículo alterna ida e volta e preserva a parada de fiscalização",async()=>{
+  const {DB,FILA,T}=ambiente();
+  const data=T.today(), ids=["origem","meio","fiscal","destino"];
+  await DB.put("rotas",{id:"rota",paradas:ids.map((id,i)=>({id,nome:id,ordem:i+1}))});
+  await DB.put("veiculos",{id:"v1",situacao:"Ativo",escalaDias:[T.weekday(data)]});
+  const [ida]=await FILA.build(data,"rota");
+  for(const p of ida.paradas) p.real=p.previsto;
+  await FILA.saveRow(data,ida);
+  await FILA.retornarAFila(data,"v1",{nowMin:500});
+  const [volta]=await FILA.build(data,"rota");
+  assert.equal(volta.sentido,"volta");
+  assert.equal(volta.paradas[0].parada,"destino");
+  assert.equal(volta.paradas[FILA.indiceFiscal(volta)].parada,"fiscal");
+  assert.equal(volta.historicoViagens[0].sentido,"ida");
+  for(const p of volta.paradas) p.real=p.previsto;
+  await FILA.saveRow(data,volta);
+  const proxima=await FILA.retornarAFila(data,"v1",{nowMin:600});
+  assert.equal(proxima.sentido,"ida");
+  assert.equal(proxima.paradas[0].parada,"origem");
+  assert.equal(proxima.historicoViagens[1].sentido,"volta");
+});

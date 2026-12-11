@@ -56,4 +56,52 @@ test('piloto: dono autoriza, GPS é idempotente e consultas/stream respeitam per
   time=spec.end;
   assert.equal(await (await req('/turno',{token:driver})).json(),null);
   assert.equal((await req('/gps',{token:driver,data:{...sample,id:randomUUID(),captured:time}})).status,403);
+  const next=await (await req('/turnos',{token:owner,data:{
+    ...spec,start:time,end:time+180000,direction:'volta',expected:time+60000,nearLat:-12.66,nearLon:-38.54,
+  }})).json();
+  assert.equal((await (await req('/turno',{token:driver})).json()).nearLat,-12.66);
+  const state=async token=>(await req('/frota',{token})).json();
+  assert.equal((await state(tv))[0].status,'sem-sinal');
+  assert.equal((await state(tv))[0].direction,'volta');
+  assert.equal((await req('/viagem',{token:owner,data:{id:next.id,action:'iniciar'}})).status,403);
+  assert.equal((await req('/viagem',{token:ops,data:{id:next.id,action:'iniciar'}})).status,200);
+  const nova={...sample,shift:next.id,id:randomUUID(),captured:time,speed:7};
+  assert.equal((await req('/gps',{token:driver,data:nova})).status,200);
+  assert.equal((await state(tv))[0].status,'em-movimento');
+  time+=61000;
+  assert.equal((await req('/gps',{token:driver,data:{...nova,id:randomUUID(),captured:time,speed:0}})).status,200);
+  const [atrasado]=await state(tv);
+  assert.equal(atrasado.status,'atrasado');
+  assert.equal(atrasado.tripStart,next.start);
+  assert.deepEqual(await state(otherTenant),[]);
+  assert.equal((await req('/turnos/encerrar',{token:otherOwner,data:{id:next.id}})).status,403);
+  assert.equal((await req('/turnos/encerrar',{token:owner,data:{id:next.id}})).status,200);
+  assert.equal((await (await req('/turno/status?id='+next.id,{token:driver})).json()).active,false);
+  assert.equal((await req('/gps',{token:driver,data:{...nova,id:randomUUID(),captured:time}})).status,403);
+  assert.equal((await state(tv))[0].status,'fora-de-turno');
+  const page=await req('/presidente.html');
+  assert.match(await page.text(),/Painel presidencial/);
+  assert.equal((await req('/frota')).status,401);
+});
+
+test('rotas comerciais entregam a interface real sem carregar a base demonstrativa',async t=>{
+  const pilot=createPilot();
+  await new Promise(resolve=>pilot.server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>{pilot.server.closeAllConnections();pilot.server.close();});
+  const base='http://127.0.0.1:'+pilot.server.address().port;
+  for(const [page,role] of [
+    ['motorista','motorista'],['proprietario','proprietario'],['fiscal','fiscal'],
+    ['operacao','operacao'],['presidente','presidente'],['painel-tv','tv'],
+  ]){
+    const response=await fetch(base+'/'+page+'.html');
+    assert.equal(response.status,200);
+    const html=await response.text();
+    assert.match(html,new RegExp('data-role="'+role+'"'));
+    assert.match(html,/painel-gps\.js/);
+    assert.doesNotMatch(html,/simulador\.js|config\.js|db\.js/);
+  }
+  const script=await fetch(base+'/painel-gps.js');
+  assert.equal(script.status,200);
+  assert.match(script.headers.get('content-type'),/javascript/);
+  assert.equal((await fetch(base+'/stream?frota=1')).status,401);
 });

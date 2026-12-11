@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@TITLE@ · Interliga Coop</title>
+<link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/acesso.css">
+<style>[hidden]{display:none!important}</style>
+<script src="/painel-gps.js" defer></script>
+</head>
+<body data-role="@ROLE@">
+<main class="access-layout" id="acessoReal">
+  <section class="access-hero">
+    <div class="access-brand"><img src="/marca-interliga.webp" width="62" height="62" alt="Interliga Tecnologia">Interliga Coop</div>
+    <div class="access-story"><h1>Gestão inteligente de cooperativas</h1><p>Monitoramento da frota e autorização de turnos.</p></div>
+  </section>
+  <section class="access-panel">
+    <span class="access-demo">Homologação · GPS real</span><h2>Acesso individual</h2>
+    <form id="login"><label>Usuário<input class="input" name="name" autocomplete="username" required></label>
+      <label>Senha<input class="input" name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn mt">Entrar</button></form>
+    <p id="loginStatus" role="status"></p>
+  </section>
+</main>
+<main class="wrap" id="painelReal" hidden>
+  <header class="page-head"><div><div class="eyebrow">Interliga Coop · GPS real de homologação</div><h1>@TITLE@</h1></div>
+  <div class="btn-row"><button class="btn ghost" id="telaCheia" hidden>Tela cheia</button><button class="btn ghost" id="sair">Sair</button></div></header>
+  <p id="estado" role="status"></p>
+  <div class="grid g-2">
+    <div class="card"><header class="card-h"><h3>Mapa da frota</h3><label><input type="checkbox" id="tiles"> Mapa de fundo</label></header>
+      <div id="mapa" style="position:relative;height:380px;overflow:hidden;background:#dce8f4" aria-label="Mapa de posições GPS"></div>
+      <div class="card-b hint">Mapa de fundo opcional © <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">OpenStreetMap</a></div>
+    </div>
+    <div class="card"><header class="card-h"><h3>Veículos</h3><label>Prefixo <input class="input" id="busca" type="search"></label></header>
+      <div id="lista" class="card-b" style="max-height:410px;overflow:auto"></div>
+    </div>
+  </div>
+  <form id="escala" class="card card-b mt" hidden>
+    <h2>Autorizar turno</h2>
+    <div class="grid g-3">
+      <label>Prefixo<input class="input" name="vehicle" required></label><label>Usuário do motorista<input class="input" name="driver" required></label>
+      <label>Sentido<select class="input" name="direction"><option value="">Selecione</option><option value="ida">Ida</option><option value="volta">Volta</option></select></label>
+      <label>Início<input class="input" name="start" type="datetime-local" required></label><label>Fim<input class="input" name="end" type="datetime-local" required></label>
+      <label>Chegada prevista<input class="input" name="expected" type="datetime-local"></label>
+      <label>Latitude do ponto de controle<input class="input" name="nearLat" type="number" step="any"></label>
+      <label>Longitude do ponto de controle<input class="input" name="nearLon" type="number" step="any"></label>
+    </div>
+    <button class="btn mt">Autorizar</button><output id="resultado" role="status"></output>
+  </form>
+</main>
+</body>
+</html>

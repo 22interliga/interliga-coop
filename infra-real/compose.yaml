@@ -1,0 +1,22 @@
+services:
+  gps:
+    build:
+      context: ..
+      dockerfile: infra-real/Dockerfile
+    volumes:
+      - gps_data:/data
+    restart: unless-stopped
+  tls:
+    image: caddy:2
+    environment:
+      GPS_HOSTNAME: ${GPS_HOSTNAME:?Defina o hostname exclusivo do piloto}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls_data:/data
+    restart: unless-stopped
+volumes:
+  gps_data:
+  tls_data:

@@ -1,0 +1,5 @@
+{$GPS_HOSTNAME} {
+  reverse_proxy gps:8741 {
+    flush_interval -1
+  }
+}

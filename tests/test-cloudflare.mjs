@@ -18,8 +18,17 @@ function fixture(t){
     batch:commands=>Promise.all(commands.map(q=>q.run())),
   };
   const limiter={limit:async()=>({success:true})};
+  // CMD004-E (correção): os assets agora são a interface comercial completa
+  // (cloudflare/prepare.mjs), não mais um único painel.gps.html templado.
+  // Este mock simula um ASSETS real: só responde 200 para páginas que
+  // existem de fato; qualquer outro caminho (ex.: /frota, /turno) precisa
+  // cair na lógica autenticada abaixo, nunca ser "servido" como arquivo.
+  const paginasReais=['/login.html','/index.html','/motorista.html','/proprietario.html',
+    '/fiscal.html','/operacao.html','/presidente.html','/painel-tv.html'];
   const env={DB:dbAdapter,RETENTION_HOURS:'1',LOGIN_LIMIT:limiter,API_LIMIT:limiter,
-    ASSETS:{fetch:async()=>new Response('data-role="@ROLE@" data-poll="0" @TITLE@')}};
+    ASSETS:{fetch:async u=>paginasReais.includes(u.pathname)
+      ? new Response('<html data-pagina="'+u.pathname+'"></html>',{headers:{'Content-Type':'text/html; charset=utf-8'}})
+      : new Response('não encontrado',{status:404})}};
   const password='ef'.repeat(24);
   db.exec("INSERT INTO tenants VALUES('a'),('b')");
   for(const [name,tenant,role] of [['dono','a','proprietario'],['mot','a','motorista'],['ops','a','operacao'],['tv','a','tv'],['outro','b','tv']]){
@@ -75,6 +84,13 @@ test('Worker: teto de três slots e 3.000 amostras únicas por veículo/dia, ret
   f.advance(3600001);
   await purge(f.env,f.now());
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM samples').get().n,0);
-  assert.match(await (await f.req('/presidente.html')).text(),/data-role="presidente" data-poll="15000"/);
+  // CMD004-E (correção): a interface agora é a candidata comercial completa,
+  // servida como arquivo real (sem mais o template @ROLE@/@TITLE@ de um
+  // painel único) — a página pública abre sem autenticação (login acontece
+  // dentro dela, via /login), mas uma rota de API sem arquivo correspondente
+  // (como /frota) nunca deve ser "servida" como se fosse uma página.
+  const presidenteResp=await f.req('/presidente.html');
+  assert.equal(presidenteResp.status,200);
+  assert.match(await presidenteResp.text(),/data-pagina="\/presidente\.html"/);
   assert.equal((await f.req('/frota')).status,401);
 });

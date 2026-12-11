@@ -1,8 +1,3 @@
-const roles = {
-  '/motorista.html':['motorista','Minha escala'], '/proprietario.html':['proprietario','Meus veículos'],
-  '/fiscal.html':['fiscal','Fiscalização'], '/operacao.html':['operacao','Operação'],
-  '/presidente.html':['presidente','Painel presidencial'], '/painel-tv.html':['tv','Central de monitoramento TV'],
-};
 const dayMs = 86400000;
 const utcDay = t => new Date(t).toISOString().slice(0,10);
 const hex = bytes => Array.from(new Uint8Array(bytes), n=>n.toString(16).padStart(2,'0')).join('');
@@ -13,7 +8,13 @@ const json = (data,status=200) => Response.json(data,{status,headers:{
 const error = (message,status) => json({error:message},status);
 const privateHeaders = {
   'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',
-  'Content-Security-Policy':"default-src 'self'; img-src 'self' https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+  /* CMD004-E (correção): a interface comercial completa (mapa.js) carrega
+     Leaflet de um CDN e os tiles do OpenStreetMap em subdomínios a/b/c —
+     por isso script-src/style-src precisam do unpkg.com e img-src precisa
+     do curinga de subdomínio, além do próprio domínio para os ícones/SVG
+     embutidos nas telas. connect-src fica restrito à própria origem: o
+     frontend nunca fala com outro servidor além deste Worker. */
+  'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com https://*.tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
 const retention = env => Math.max(1,Math.min(24,Number(env.RETENTION_HOURS)||24))*3600000;
 const validNumber = (x,max) => Number.isFinite(x)&&Math.abs(x)<=max;
@@ -34,15 +35,20 @@ async function input(request){
 export async function route(request,env,now=Date.now()){
   const url=new URL(request.url),path=url.pathname,method=request.method;
   const query=(sql,...params)=>env.DB.prepare(sql).bind(...params);
-  if(method==='GET'&&(path==='/'||Object.hasOwn(roles,path))){
-    const [role,title]=roles[path]||['','Acesso'];
-    const asset=await env.ASSETS.fetch(new URL('/painel-gps.html',url));
-    if(!asset.ok)return error('Interface indisponível.',503);
-    const html=(await asset.text()).replaceAll('@ROLE@',role).replaceAll('@TITLE@',title).replace('data-poll="0"','data-poll="15000"');
-    return new Response(html,{headers:{...privateHeaders,'Content-Type':'text/html; charset=utf-8'}});
+  /* CMD004-E (correção): antes só existia o painel-gps.html mínimo,
+     templado por "papel" na própria URL. Agora os assets são a interface
+     comercial completa (ver cloudflare/prepare.mjs) — cada arquivo é servido
+     como está, igual à candidata já aprovada, só com o cabeçalho privado por
+     cima. Rotas que não existem como arquivo (ex.: /frota, /turno) caem
+     direto para a lógica autenticada abaixo. */
+  if(method==='GET'){
+    const alvo=path==='/'?'/login.html':path;
+    const asset=await env.ASSETS.fetch(new URL(alvo,url));
+    if(asset.ok){
+      const tipo=asset.headers.get('Content-Type');
+      return new Response(asset.body,{headers:{...privateHeaders,...(tipo?{'Content-Type':tipo}:{})}});
+    }
   }
-  if(method==='GET'&&['/styles.css','/acesso.css','/painel-gps.js','/marca-interliga.webp','/transporte-coop.webp'].includes(path))
-    return env.ASSETS.fetch(request);
   const ip=request.headers.get('CF-Connecting-IP')||'local';
   if(path==='/login'&&method==='POST'){
     if(!(await env.LOGIN_LIMIT.limit({key:ip})).success)return error('Aguarde antes de tentar novamente.',429);

@@ -1,6 +1,8 @@
 node_modules/
 .claude/
 build-cmd004b/
+build-cmd004e/
+.wrangler/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal

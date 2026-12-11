@@ -24,7 +24,7 @@ public final class Motorista extends Activity {
         box.setPadding(spacing,spacing*2,spacing,spacing);scroll.addView(box);setContentView(scroll);
         TextView marca=new TextView(this);marca.setText("Interliga Coop Motorista");marca.setTextSize(26);marca.setTextColor(Color.rgb(14,48,96));box.addView(marca);
         estado=new TextView(this);estado.setText("Homologação de GPS real. Use somente durante o turno autorizado.");box.addView(estado);
-        host=new EditText(this);host.setHint("Endereço do servidor");host.setText("http://127.0.0.1:8741");box.addView(host);
+        host=new EditText(this);host.setHint("Endereço do servidor");host.setText("https://interliga-coop-piloto-gps.interliga2026a.workers.dev");box.addView(host);
         user=new EditText(this);user.setHint("Usuário individual");user.setSingleLine();box.addView(user);
         senha=new EditText(this);senha.setHint("Senha");senha.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);box.addView(senha);
         iniciar=new Button(this);iniciar.setText("Iniciar transmissão GPS");box.addView(iniciar);iniciar.setOnClickListener(v->permissao());

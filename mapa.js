@@ -85,7 +85,7 @@
       const popup = `<b>${pos.prefixo||pos.veiculoId}</b><br>
         ${pos.status==="em-viagem"?"Em viagem":pos.status==="aguardando"?"Aguardando saída":"Viagem finalizada"}
         ${pos.atrasoMin>0?`<br><span style="color:#b52d2d;font-weight:700">${Math.round(pos.atrasoMin)}min de atraso</span>`:""}
-        <br>${Math.round(pos.velocidadeKmh||0)} km/h · ${chipTelemetria("simulacao")}`;
+        <br>${Math.round(pos.velocidadeKmh||0)} km/h · ${chipTelemetria(pos.origem||"simulacao")}`;
 
       let m = map._coopMarkers[pos.veiculoId];
       if(!m){

@@ -2,143 +2,44 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101826">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0c2143">
 <link rel="manifest" href="manifest.json">
-<title>Login · Cooperativa</title>
 <link rel="stylesheet" href="styles.css">
-<style>
-  body{ display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f4f5f7 }
-  .login-box{ background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(16,24,38,.12);
-    width:100%;max-width:480px;padding:40px;text-align:center }
-  .logo{ font-size:48px;font-weight:900;color:#2a3f86;margin-bottom:8px;letter-spacing:-2px }
-  .logo small{ display:block;font-size:13px;letter-spacing:.5px;color:#6b7683;font-weight:600;margin-top:4px }
-  .intro{ font-size:14px;color:#6b7683;margin:24px 0 32px;line-height:1.6 }
-  .roles{ display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px }
-  .role-btn{ 
-    padding:20px;border-radius:12px;border:2px solid var(--hair);background:#fff;
-    cursor:pointer;font-weight:800;font-size:15px;color:var(--text);
-    transition:all .25s;display:flex;flex-direction:column;align-items:center;gap:8px
-  }
-  .role-btn:hover{ border-color:#2a3f86;background:#f7faff }
-  .role-btn i{ display:flex }
-  .role-btn .ic{ width:28px;height:28px;margin:0 }
-  .person-btn .ic{ width:16px;height:16px;vertical-align:-3px;margin-right:6px }
-  .demo-badge .ic{ width:14px;height:14px;vertical-align:-2px;margin-right:4px }
-  .people{ display:grid;grid-template-columns:1fr;gap:8px;margin-top:24px }
-  .person-btn{
-    padding:14px;border-radius:10px;border:1px solid var(--hair);background:#f7f8fa;
-    cursor:pointer;font-size:14px;color:var(--text);font-weight:600;transition:.2s
-  }
-  .person-btn:hover{ border-color:#2a3f86;background:#e8f0ff }
-  .back-btn{ margin-top:16px }
-  .demo-badge{ background:#ffd6cc;color:#8a4c00;padding:8px 12px;border-radius:8px;
-    font-size:12px;font-weight:700;margin-bottom:24px;display:inline-block }
-  @media(max-width:620px){ .roles{ grid-template-columns:1fr } }
-</style>
+<link rel="stylesheet" href="acesso.css">
+<title>Acesso · Interliga Coop</title>
 </head>
-<body>
-<div class="login-box">
-  <div class="logo">COOP<small>Demonstração</small></div>
-  
-  <div class="demo-badge" id="demoBadge">Modo de demonstração · dados de teste</div>
-  
-  <div class="intro" id="intro">
-    Escolha seu perfil para acessar o sistema. Cada um tem uma visão diferente da operação.
-  </div>
-
-  <div id="roleSelect">
-    <div class="roles">
-      <button class="role-btn" data-role="Administrador" data-icon="admin"><i></i>Admin</button>
-      <button class="role-btn" data-role="Presidente" data-icon="presidente"><i></i>Presidente</button>
-      <button class="role-btn" data-role="Supervisor" data-icon="operacao"><i></i>Operação</button>
-      <button class="role-btn" data-role="Fiscal" data-icon="fiscal"><i></i>Fiscal</button>
-      <button class="role-btn" data-role="Proprietário" data-icon="key"><i></i>Proprietário</button>
-      <button class="role-btn" data-role="Motorista" data-icon="bus"><i></i>Motorista</button>
+<body class="access-page">
+<main class="access-layout">
+  <section class="access-hero" aria-labelledby="brandTitle">
+    <div class="access-brand"><img src="marca-interliga.webp" width="62" height="62" alt="Interliga Tecnologia"><span>Interliga Coop</span></div>
+    <div class="access-story">
+      <span class="access-route"><span data-icon="operacao"></span> Candeias · Madre de Deus</span>
+      <h1 id="brandTitle">Gestão inteligente de cooperativas</h1>
+      <p>Organize partidas, acompanhe a frota e coordene a fiscalização em um só lugar.</p>
     </div>
-  </div>
-
-  <a href="painel-tv.html" target="_blank" style="display:block;margin-top:20px;font-size:12px;color:#6b7683" id="tvLink">Abrir painel de TV (tela de monitoramento, sem login)</a>
-
-  <div id="personSelect" style="display:none">
-    <div style="margin-bottom:16px">
-      <div style="font-size:12px;color:#6b7683;margin-bottom:8px">SELECIONE UMA PESSOA</div>
-      <div style="font-size:18px;font-weight:800;color:#2a3f86" id="selRole"></div>
-    </div>
-    <div class="people" id="peopleList"></div>
-    <button class="btn ghost back-btn" id="backBtn">← Voltar</button>
-  </div>
-</div>
-
+  </section>
+  <section class="access-panel" aria-labelledby="accessTitle">
+    <span class="access-demo">Demonstração · dados fictícios</span>
+    <h2 id="accessTitle">Acesse seu painel</h2>
+    <p>Escolha um perfil para explorar a demonstração.</p>
+    <div id="roleSelect" class="access-roles"></div>
+    <section id="personSelect" hidden aria-labelledby="selRole">
+      <button type="button" class="btn ghost" id="backBtn">← Voltar aos perfis</button>
+      <h3 id="selRole" tabindex="-1"></h3>
+      <div id="peopleList" class="access-people"></div>
+    </section>
+    <a href="painel-tv.html" class="access-tv" id="tvLink">
+      <span data-icon="tv"></span>
+      <span><strong>Central de Monitoramento TV</strong><small>Mapa da frota e painel de partidas</small></span>
+      <span aria-hidden="true">↗</span>
+    </a>
+    <p class="access-note">A seleção acima vale apenas para a demonstração. O acesso institucional depende de autenticação própria.</p>
+  </section>
+</main>
 <script src="config.js"></script>
 <script src="db.js"></script>
 <script src="app.js"></script>
-<script>
-let PES=[];
-
-(async ()=>{
-  await seedIfEmpty();
-  PES = await DB.all("pessoas");
-
-  // CMD003 seção 01: emojis trocados pelo mesmo sistema de ícones SVG
-  // (icon(), app.js) usado no resto do app — precisam ser injetados aqui
-  // porque os botões já existem como HTML estático na página.
-  $$("#roleSelect .role-btn").forEach(btn => { btn.querySelector("i").innerHTML = icon(btn.dataset.icon); });
-  $("#demoBadge").innerHTML = icon("warn") + "Modo de demonstração · dados de teste";
-  $("#tvLink").innerHTML = icon("tv") + "Abrir painel de TV (tela de monitoramento, sem login)";
-
-  $$("#roleSelect .role-btn").forEach(btn => {
-    btn.onclick = async () => {
-      const role = btn.dataset.role;
-      const people = PES.filter(p => p.tipo === role);
-      if(!people.length) { toast("Nenhuma pessoa neste perfil","stop"); return; }
-      
-      $("#roleSelect").style.display = "none";
-      $("#personSelect").style.display = "block";
-      $("#selRole").textContent = role;
-      $("#peopleList").innerHTML = people.map(p => 
-        `<button class="person-btn" data-id="${p.id}" data-nome="${esc(p.nome)}" data-role="${role}">${icon("user")}${esc(p.nome)}</button>`
-      ).join("");
-      
-      $$("#peopleList .person-btn").forEach(pb => {
-        pb.onclick = () => {
-          const user = { id: pb.dataset.id, nome: pb.dataset.nome, tipo: pb.dataset.role };
-          setUser(user);
-          
-          // Redireciona pro painel apropriado
-          const links = {
-            "Administrador": "index.html",
-            "Presidente": "presidente.html",
-            "Supervisor": "operacao.html",
-            "Fiscal": "fiscal.html",
-            "Proprietário": "proprietario.html",
-            "Motorista": "motorista.html"
-          };
-          location.href = links[user.tipo] || "index.html";
-        };
-      });
-    };
-  });
-
-  $("#backBtn").onclick = () => {
-    $("#personSelect").style.display = "none";
-    $("#roleSelect").style.display = "block";
-  };
-
-  // Se já tá logado, vai pro painel
-  if(getUser()) {
-    const user = getUser();
-    const links = {
-      "Administrador": "index.html",
-      "Presidente": "presidente.html",
-      "Supervisor": "operacao.html",
-      "Fiscal": "fiscal.html",
-      "Proprietário": "proprietario.html",
-      "Motorista": "motorista.html"
-    };
-    location.href = links[user.tipo] || "index.html";
-  }
-})();
-</script>
+<script src="acesso.js"></script>
 </body>
 </html>

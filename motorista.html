@@ -18,6 +18,7 @@
 <div class="wrap">
   <div class="page-head"><div><div class="eyebrow">Condução e programação</div><h1>Minha Escala</h1></div></div>
 
+  <section class="card mb" id="turnosPessoais" hidden><div class="card-h"><h3>Meus turnos de condução</h3></div><ul class="card-b" id="listaTurnosPessoais"></ul></section>
   <div class="banner">Este app ainda NÃO envia sua localização real pelo celular — a posição no mapa é simulada a partir do horário. Um serviço de localização real (referência: o serviço nativo Android da Interliga Mobilidade) ainda não foi integrado aqui.</div>
 
   <div class="card mb" id="conducaoCard"></div>
@@ -68,6 +69,18 @@ boot("motorista.html", async ()=>{
   const autorizacoes = await Promise.all(veiculos.map(v=>Condutores.podeConduzir(v.id, user.id)));
   MEUS_VEICULOS = veiculos.filter((v,i)=>autorizacoes[i]).map(v=>v.id);
 
+  const [turnosPessoais, frotaTurnos] = await Promise.all([DB.all("turnosCondutor"),DB.all("veiculos")]);
+  for(const turno of turnosPessoais.filter(t=>t.motoristaId===user.id)
+    .sort((a,b)=>a.inicio.localeCompare(b.inicio))){
+    if(!(await Condutores.podeConduzir(turno.veiculoId,user.id))) continue;
+    const v = frotaTurnos.find(v=>v.id===turno.veiculoId);
+    if(!v) continue;
+    const formato = new Intl.DateTimeFormat("pt-BR",{dateStyle:"short",timeStyle:"short"});
+    const item = document.createElement("li");
+    item.textContent = `${v.prefixo} · ${formato.format(new Date(turno.inicio))} a ${formato.format(new Date(turno.fim))}`;
+    $("#listaTurnosPessoais").append(item);
+  }
+  $("#turnosPessoais").hidden = !$("#listaTurnosPessoais").children.length;
   await renderConducao();
   await renderHoje();
   await renderSemana();

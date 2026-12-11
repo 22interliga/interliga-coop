@@ -156,3 +156,21 @@ test("Fila/penalidades do veículo não são afetadas por autorizar/trocar motor
   assert.equal(depois.id, antes.id);
   assert.equal(depois.filaPosicao, antes.filaPosicao);
 });
+
+test("Turnos: proprietário e delegado podem programar; operação, sobreposição e condutor bloqueado são recusados", async () => {
+  const ctx = await novoContexto();
+  const v = await ctx.DB.get("veiculos","v1");
+  const [a,b] = (await ctx.Condutores.listarPorVeiculo(v.id)).filter(a=>a.status==="ativo");
+  const primeiro = {veiculoId:v.id,motoristaId:a.motoristaId,inicio:"2026-12-11T08:00",fim:"2026-12-11T10:00"};
+  await assert.rejects(()=>ctx.Turnos.agendar(primeiro,"sup1"),/responsável/);
+  await ctx.Turnos.agendar(primeiro,v.proprietarioId);
+  await ctx.Condutores.definirResponsavel(v.id,"prop2",v.proprietarioId);
+  const segundo = {...primeiro,motoristaId:b.motoristaId,inicio:"2026-12-11T10:00",fim:"2026-12-11T11:00"};
+  await assert.rejects(()=>ctx.Turnos.agendar({...segundo,inicio:"2026-12-11T09:59"},"prop2"),/já tem turno/);
+  const salvo = await ctx.Turnos.agendar(segundo,"prop2");
+  assert.equal((await ctx.Turnos.listar(v.id)).length,2);
+  await assert.rejects(()=>ctx.Turnos.remover(v.id,salvo.id,"sup1"),/responsável/);
+  await ctx.Turnos.remover(v.id,salvo.id,"prop2");
+  assert.equal((await ctx.Turnos.listar(v.id)).length,1);
+  await assert.rejects(()=>ctx.Turnos.agendar({...segundo,motoristaId:"inexistente"},"prop2"),/autorizado/);
+});

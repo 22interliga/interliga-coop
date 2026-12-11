@@ -273,3 +273,32 @@ h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
 /* ---------- Faixa discreta de demonstração (persistente) ---------- */
 .demo-strip{position:sticky;top:0;z-index:30;background:#fff3cd;color:#664d03;
   font-size:11px;font-weight:700;text-align:center;padding:4px 10px;letter-spacing:.3px}
+/* Acabamento comercial compartilhado entre os painéis. */
+:root{--ink:#0d2243;--ink-2:#162f55;--brand:#164f9d;--brand-ink:#12396e;--paper:#f1f5fa;--hair:#dce5ef;--text:#14243e;--muted:#4a5e77}
+:focus-visible{outline:3px solid #2474cd;outline-offset:3px}
+.card .card-h h3{color:var(--ink)}
+.demo-ribbon{background:#eaf1fa;color:#2a4871;border-color:#d8e4f2}
+.fleet-filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
+.fleet-filters label{font-size:13px;font-weight:700;min-width:0}
+.fleet-filters .input{display:block;width:100%;margin-top:4px}
+.fleet-scroll{overflow:auto;border:1px solid var(--hair);border-radius:10px}
+.fleet-table{border-collapse:collapse;width:100%;min-width:730px;font-size:13px}
+.fleet-table :is(th,td){padding:11px;text-align:left;border-bottom:1px solid var(--hair)}
+.fleet-table thead{background:#eaf1fa;color:#213f66}
+.fleet-table tbody tr:nth-child(even){background:#f7faff}
+.fleet-table small{display:block;color:var(--muted);font-weight:500}
+.fleet-pages{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.fleet-pages span{margin-right:auto}.fleet-pages button:disabled{opacity:.5;cursor:default}
+@media(max-width:1320px){
+  .navToggle{display:flex}
+  .topbar .nav{display:none;position:absolute;top:100%;left:0;right:0;flex-direction:column;background:var(--ink);padding:8px;margin:0;max-height:calc(100dvh - 72px);overflow:auto;box-shadow:0 12px 24px #0b1e3b50}
+  .topbar .nav.open{display:flex}
+  .topbar .nav a{padding:12px 14px}
+}
+@media(max-width:600px){.fleet-filters{grid-template-columns:1fr 1fr}.fleet-filters label:first-child{grid-column:1/-1}.topbar{gap:8px;padding-inline:12px}}
+.shift-vehicle + .shift-vehicle{border-top:1px solid var(--hair);margin-top:16px;padding-top:12px}
+.shift-vehicle h4{margin:0 0 8px}
+.shift-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.shift-form label{display:grid;gap:4px;min-width:0;font-size:13px;font-weight:700}
+.shift-list{padding:0;list-style:none}
+.shift-list li{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--hair)}

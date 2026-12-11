@@ -304,6 +304,39 @@
     },
   };
 
+  /* Escala de condutores: preserva a escala operacional de cada veículo. */
+  window.Turnos = {
+    async listar(veiculoId){
+      return (await DB.all("turnosCondutor")).filter(t=>t.veiculoId===veiculoId)
+        .sort((a,b)=>a.inicio.localeCompare(b.inicio));
+    },
+    async agendar({veiculoId, motoristaId, inicio, fim}, gestorId){
+      if(!(await Condutores.podeGerenciar(veiculoId,gestorId)))
+        throw new Error("Apenas o proprietário ou responsável pode agendar turnos.");
+      if(!(await Condutores.podeConduzir(veiculoId,motoristaId)))
+        throw new Error("Selecione um motorista autorizado para o veículo.");
+      const formato = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/;
+      if(!formato.test(inicio) || !formato.test(fim) || inicio>=fim ||
+        !Number.isFinite(Date.parse(inicio)) || !Number.isFinite(Date.parse(fim)))
+        throw new Error("Informe início e fim válidos, em ordem.");
+      // A demonstração usa uma única gravação síncrona neste navegador.
+      if(C.USE_FIRESTORE) throw new Error("Turnos indisponíveis sem backend transacional.");
+      const turnos = local.all("turnosCondutor");
+      if(turnos.some(t=>(t.veiculoId===veiculoId || t.motoristaId===motoristaId) &&
+        inicio<t.fim && fim>t.inicio))
+        throw new Error("O veículo ou motorista já tem turno nesse horário.");
+      return DB.put("turnosCondutor",{veiculoId,motoristaId,inicio,fim,criadoPor:gestorId});
+    },
+    async remover(veiculoId,id,gestorId){
+      if(!(await Condutores.podeGerenciar(veiculoId,gestorId)))
+        throw new Error("Apenas o proprietário ou responsável pode remover turnos.");
+      const turno = await DB.get("turnosCondutor",id);
+      if(turno?.veiculoId!==veiculoId) throw new Error("Turno não encontrado neste veículo.");
+      if(C.USE_FIRESTORE) throw new Error("Turnos indisponíveis sem backend transacional.");
+      await DB.del("turnosCondutor",id);
+    }
+  };
+
   /* --------- CMD003 retificação — sessão de condução (equivalente à sessão
      GPS do app Android, simulada aqui: este projeto é um app web, não existe
      app Android nem GPS real neste repositório). Garante, nesta simulação:

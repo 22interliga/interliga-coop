@@ -1,0 +1,29 @@
+.access-page{background:#f1f5fa}
+.access-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);max-width:1500px;min-height:100svh;margin:auto;background:#fff}
+.access-hero{display:flex;flex-direction:column;justify-content:space-between;min-height:640px;padding:clamp(26px,5vw,78px);color:#fff;background:linear-gradient(180deg,#06152e85 0%,transparent 34%,#06152eea 100%),#0c2143 url("transporte-coop.webp") center/cover no-repeat}
+.access-brand,.access-route{display:flex;align-items:center;gap:10px;font-weight:750}
+.access-brand{font-size:1.4rem}.access-brand .ic{width:24px;height:24px}
+.access-route{font-size:.85rem;color:#dceaff}
+.access-story h1{font-size:clamp(2rem,4.2vw,4.5rem);line-height:1.02;letter-spacing:-.045em;max-width:12ch;margin:14px 0}
+.access-story p{max-width:40ch;margin:0;color:#e3edfa}
+.access-panel{min-width:0;align-self:center;padding:clamp(22px,4vw,65px)}
+.access-panel h2{margin-top:14px;font-size:clamp(1.65rem,3vw,2.85rem);letter-spacing:-.045em;color:#102447}
+.access-panel p{color:#445570;margin:8px 0 24px}
+.access-demo{display:inline-block;border:1px solid #d5e1ee;border-radius:30px;padding:4px 10px;color:#33527c;background:#edf4fc;font-size:.75rem;font-weight:700}
+.access-roles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.access-role{display:flex;align-items:center;text-align:left;gap:11px;min-width:0;min-height:76px;padding:12px;border:1px solid #d8e2ef;border-radius:12px;background:#fff;color:#11284d;cursor:pointer;font:inherit}
+.access-role:hover{background:#f2f7ff;border-color:#4179c6}
+.access-role:active{background:#dceaff}
+.access-role small,.access-tv small{display:block;font-size:.77rem;line-height:1.3;margin-top:3px}
+.access-role small{color:#435773}
+.access-icon,.access-tv span:first-child{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:8px;background:#eaf2ff;color:#154d9c}
+.access-icon .ic,.access-tv .ic{margin:0;width:19px;height:19px}
+.access-tv{display:flex;align-items:center;gap:12px;margin-top:18px;padding:14px;background:#0d2f61;color:white;border-radius:12px}
+.access-tv:hover{background:#164783;text-decoration:none}.access-tv span:last-child{margin-left:auto}
+.access-panel .access-note{font-size:.76rem;margin:14px 0 0}
+.access-people{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+#personSelect h3{margin:12px 0} .access-page [hidden]{display:none}
+@media(max-width:880px){.access-layout{grid-template-columns:1fr}.access-hero{min-height:310px;padding:24px;background-position:center 52%}.access-story h1{max-width:17ch}.access-panel{width:min(100%,700px);margin:auto}}
+@media(max-width:500px){.access-hero{min-height:245px;padding:18px}.access-panel{padding:18px}.access-role{gap:6px;padding:8px;min-height:70px;font-size:.88rem}.access-icon{height:26px;width:26px}.access-icon .ic{height:15px;width:15px}}
+.access-brand img{border-radius:11px;border:1px solid #ffffff52}
+@media(max-width:880px){.access-hero{background-position:center 78%}.access-brand img{width:44px;height:44px}}

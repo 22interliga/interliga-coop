@@ -175,8 +175,8 @@ function renderTop(active){
       <div class="brand">${icon("bus")}
         <div>Interliga Coop<small>${esc(COOP.ROTA)}</small></div>
       </div>
-      <button class="navToggle" id="navToggle" type="button" aria-label="Abrir menu" aria-expanded="false">${icon("menu")}</button>
-      <nav class="nav" id="navMenu">${nav}</nav>
+      <button class="navToggle" id="navToggle" type="button" aria-controls="navMenu" aria-label="Abrir menu" aria-expanded="false">${icon("menu")}</button>
+      <nav class="nav" id="navMenu" aria-label="Navegação do painel">${nav}</nav>
       <span class="spacer"></span>
       ${rightSide}
     </div>`);
@@ -190,6 +190,7 @@ function renderTop(active){
   function setNavOpen(open){
     navMenu.classList.toggle("open", open);
     navToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    navToggle.setAttribute("aria-label", open ? "Fechar menu" : "Abrir menu");
     navToggle.innerHTML = icon(open ? "close" : "menu");
   }
   navToggle.onclick = e => { e.stopPropagation(); setNavOpen(!navMenu.classList.contains("open")); };
@@ -197,7 +198,7 @@ function renderTop(active){
   document.addEventListener("click", e => {
     if(navMenu.classList.contains("open") && !navMenu.contains(e.target) && !navToggle.contains(e.target)) setNavOpen(false);
   });
-  document.addEventListener("keydown", e => { if(e.key === "Escape") setNavOpen(false); });
+  document.addEventListener("keydown", e => { if(e.key === "Escape" && navMenu.classList.contains("open")) { setNavOpen(false); navToggle.focus(); } });
 }
 
 /* toast */

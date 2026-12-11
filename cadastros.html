@@ -35,11 +35,11 @@
   <!-- VEÍCULOS -->
   <div id="veiculos" class="tab active">
     <div class="card">
-      <div class="card-h"><h3>Veículos ativos</h3>
+      <div class="card-h"><h3>Frota cadastrada</h3>
         <button class="btn" id="addVeic">+ Novo</button>
       </div>
       <div class="card-b">
-        <input type="search" id="buscaVeic" class="input mb" placeholder="Buscar por prefixo, placa, modelo...">
+        <div class="fleet-filters"><label>Pesquisar <input type="search" id="buscaVeic" class="input" placeholder="Prefixo, placa, modelo ou pessoa"></label><label>Situação <select class="input" id="filtroSituacao"></select></label><label>Proprietário <select class="input" id="filtroDono"></select></label></div>
       </div>
       <div class="card-b" id="veicList" style="padding-top:0"></div>
     </div>
@@ -283,12 +283,39 @@ async function load(){
   COOP_DATA = COOP_DATA || { id:"coop", nome:COOP.COOPERATIVA, cnpj:"", rota:COOP.ROTA, presidente:"" };
 }
 
+let paginaFrota = 1;
+let condutoresFrota = [], sessoesFrota = [];
+
 function pintarVeiculos(){
-  const q = ($("#buscaVeic")?.value||"").toLowerCase();
-  const lista = VEIC.filter(v => !q || [v.prefixo,v.placa,v.modelo,v.marca].some(x=>String(x||"").toLowerCase().includes(q)));
-  $("#veicList").innerHTML = lista.length ? lista.map(v=>`<div class="table-row" onclick="openModalVeic('${v.id}')">
-    <b>${esc(v.prefixo)}</b><span class="muted">${esc(v.placa)} · ${esc(v.modelo)} · ${sitChip(v.situacao)}</span>
-  </div>`).join("") : `<div class="table-empty">Nenhum veículo encontrado.</div>`;
+  const q = $("#buscaVeic").value.trim().toLocaleLowerCase("pt-BR");
+  const situacao = $("#filtroSituacao").value, dono = $("#filtroDono").value;
+  const atuais = new Map(sessoesFrota.filter(s=>!s.encerradoEm).map(s=>[s.veiculoId,s.motoristaId]));
+  const lista = VEIC.map(v=>({
+    v, dono: nameOf(PES,v.proprietarioId), motorista: nameOf(PES,atuais.get(v.id)),
+    vinculados: new Set(condutoresFrota.filter(a=>a.veiculoId===v.id && a.status==="ativo").map(a=>a.motoristaId)).size
+  })).filter(l=>(!situacao || l.v.situacao===situacao) && (!dono || l.v.proprietarioId===dono) &&
+    [l.v.prefixo,l.v.placa,l.v.modelo,l.v.marca,l.dono,l.motorista].some(x=>String(x||"").toLocaleLowerCase("pt-BR").includes(q)))
+    .sort((a,b)=>String(a.v.prefixo).localeCompare(String(b.v.prefixo),"pt-BR",{numeric:true}));
+  const porPagina = 10, total = Math.max(1,Math.ceil(lista.length/porPagina));
+  paginaFrota = Math.min(paginaFrota,total);
+  const inicio = (paginaFrota-1)*porPagina;
+  const linhas = lista.slice(inicio,inicio+porPagina);
+  $("#veicList").innerHTML = `<div class="fleet-scroll" tabindex="0" role="region" aria-label="Tabela da frota"><table class="fleet-table">
+    <thead><tr><th scope="col">Veículo</th><th scope="col">Proprietário</th><th scope="col">Motorista atual</th><th scope="col">Vinculados</th><th scope="col">Capacidade</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+    <tbody>${linhas.map(({v,dono,motorista,vinculados},i)=>`<tr><th scope="row">${esc(v.prefixo)}<small>${esc(v.placa)} · ${esc(v.modelo)}</small></th><td>${esc(dono)}</td><td>${esc(motorista)}</td><td>${vinculados}</td><td>${esc(v.capacidade ?? "—")}</td><td>${sitChip(v.situacao)}</td><td><button type="button" class="btn sm ghost" data-linha="${i}" aria-label="Editar veículo ${esc(v.prefixo)}">Editar</button></td></tr>`).join("") || '<tr><td colspan="7">Nenhum veículo encontrado.</td></tr>'}</tbody>
+    </table></div><div class="fleet-pages"><span role="status">${lista.length} veículos · página ${paginaFrota} de ${total}</span><button class="btn sm ghost" id="frotaAnterior" ${paginaFrota===1?"disabled":""}>Anterior</button><button class="btn sm ghost" id="frotaProxima" ${paginaFrota===total?"disabled":""}>Próxima</button></div>`;
+  $$("#veicList [data-linha]").forEach(b=>{b.onclick=()=>openModalVeic(linhas[Number(b.dataset.linha)].v.id);});
+  $("#frotaAnterior").onclick=()=>{paginaFrota--;pintarVeiculos();};
+  $("#frotaProxima").onclick=()=>{paginaFrota++;pintarVeiculos();};
+}
+function montarFiltrosFrota(){
+  const preencher = (id, pares) => {
+    const campo = $(id), anterior = campo.value;
+    campo.replaceChildren(new Option("Todos", ""), ...pares.map(([nome,valor])=>new Option(nome,valor)));
+    if ([...campo.options].some(o=>o.value===anterior)) campo.value = anterior;
+  };
+  preencher("#filtroSituacao", [...new Set(VEIC.map(v=>v.situacao).filter(Boolean))].sort().map(s=>[s,s]));
+  preencher("#filtroDono", PES.filter(p=>p.tipo==="Proprietário").map(p=>[p.nome,p.id]));
 }
 function pintarPessoas(){
   const q = ($("#buscaPes")?.value||"").toLowerCase();
@@ -297,11 +324,12 @@ function pintarPessoas(){
     <b>${esc(p.nome)}</b><span class="muted">${p.tipo} · ${esc(p.telefone)}</span>
   </div>`).join("") : `<div class="table-empty">Nenhuma pessoa encontrada.</div>`;
 }
-$("#buscaVeic")?.addEventListener("input", pintarVeiculos);
+for(const id of ["#buscaVeic","#filtroSituacao","#filtroDono"]) $(id).addEventListener(id==="#buscaVeic"?"input":"change",()=>{paginaFrota=1;pintarVeiculos();});
 $("#buscaPes")?.addEventListener("input", pintarPessoas);
 
 async function paintAll(){
-  pintarVeiculos(); pintarPessoas();
+  [condutoresFrota,sessoesFrota] = await Promise.all([DB.all("autorizacoesMotorista"),DB.all("sessoesCondutor")]);
+  montarFiltrosFrota(); pintarVeiculos(); pintarPessoas();
 
   // Rotas
   $("#rotaList").innerHTML = ROTAS.length ? ROTAS.map(r=>`<div class="table-row" onclick="openModalRota('${r.id}')">

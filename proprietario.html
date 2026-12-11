@@ -35,7 +35,7 @@
 
   <div class="panel" id="motoristas">
     <div class="banner">Só o proprietário do veículo (ou o responsável que ele designar) pode autorizar, bloquear ou trocar os motoristas de um veículo — a Operação só visualiza quem está conduzindo agora.</div>
-    <div id="motoristasList" class="mt"></div>
+    <div id="motoristasList" class="mt"></div><div class="card mt"><div class="card-h"><h3>Escala de motoristas</h3></div><div id="escalaCondutores" class="card-b"></div></div>
   </div>
 
   <div class="panel" id="historico">
@@ -98,12 +98,60 @@ boot("proprietario.html", async ()=>{
   await renderMinhasPenalidades();
   await renderFinanceiro(thisMonth);
   await renderMotoristas();
+  await renderEscalaCondutores();
 });
 
 // CMD003 retificação — "responsabilidade sobre motoristas": autorizar,
 // bloquear e designar responsável é do proprietário (ou do responsável que
 // ele já tenha designado), nunca da Operação. Esta aba só aparece/funciona
 // no portal do Proprietário.
+async function renderEscalaCondutores(){
+  const user = getUser(), painel = $("#escalaCondutores");
+  const frota = (await DB.all("veiculos")).filter(v=>MEUS_VEICULOS.includes(v.id));
+  painel.replaceChildren();
+  for(const v of frota){
+    if(!(await Condutores.podeGerenciar(v.id,user.id))) continue;
+    const turnos = await Turnos.listar(v.id);
+    const autorizados = (await Condutores.listarPorVeiculo(v.id)).filter(a=>a.status==="ativo");
+    const grupo = document.createElement("section");
+    grupo.className = "shift-vehicle";
+    grupo.innerHTML = `<h4>Veículo ${esc(v.prefixo)}</h4>
+      <form class="shift-form">
+        <label>Motorista <select class="input" name="motorista" required><option value="">Selecione</option>${autorizados.map(a=>`<option value="${esc(a.motoristaId)}">${esc(nameOf(PES,a.motoristaId))}</option>`).join("")}</select></label>
+        <label>Início <input class="input" name="inicio" type="datetime-local" required></label>
+        <label>Fim <input class="input" name="fim" type="datetime-local" required></label>
+        <button class="btn" type="submit">Adicionar turno</button>
+      </form><ul class="shift-list"></ul>`;
+    const form = grupo.querySelector("form");
+    form.onsubmit = async e=>{
+      e.preventDefault();
+      const dados = new FormData(form), botao = form.querySelector("button");
+      botao.disabled = true;
+      try {
+        await Turnos.agendar({veiculoId:v.id,motoristaId:dados.get("motorista"),inicio:dados.get("inicio"),fim:dados.get("fim")},user.id);
+        await renderEscalaCondutores();
+        toast("Turno adicionado");
+      } catch(error){ toast(error.message,"stop"); }
+      finally { botao.disabled = false; }
+    };
+    const lista = grupo.querySelector("ul");
+    for(const turno of turnos){
+      const formatar = data=>new Date(data).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
+      const bloqueado = autorizados.every(a=>a.motoristaId!==turno.motoristaId);
+      const item = document.createElement("li");
+      item.innerHTML = `<span><strong>${esc(nameOf(PES,turno.motoristaId))}</strong> · ${formatar(turno.inicio)} a ${formatar(turno.fim)}${bloqueado?" · autorização inativa":""}</span><button type="button" class="btn sm ghost">Remover turno</button>`;
+      item.querySelector("button").onclick = async ()=>{
+        if(!confirm("Remover este turno da escala?")) return;
+        try { await Turnos.remover(v.id,turno.id,user.id); await renderEscalaCondutores(); }
+        catch(error){ toast(error.message,"stop"); }
+      };
+      lista.append(item);
+    }
+    painel.append(grupo);
+  }
+  if(!painel.children.length) painel.textContent = "Nenhum veículo sob sua gestão.";
+}
+
 async function renderMotoristas(){
   const user = getUser();
   const veiculos = (await DB.all("veiculos")).filter(v => MEUS_VEICULOS.includes(v.id));
@@ -156,7 +204,7 @@ async function renderMotoristas(){
       try{
         if(btn.dataset.acao==="bloquear") await Condutores.bloquear(btn.dataset.aut, user.id);
         else { const a = (await DB.all("autorizacoesMotorista")).find(x=>x.id===btn.dataset.aut); await Condutores.autorizar(a.veiculoId, a.motoristaId, user.id); }
-        toast("Atualizado"); await renderMotoristas();
+        toast("Atualizado"); await renderMotoristas(); await renderEscalaCondutores();
       } catch(e){ toast(e.message,"stop"); }
     };
   });
@@ -165,7 +213,7 @@ async function renderMotoristas(){
       const veiculoId = btn.dataset.autorizar;
       const motoristaId = $("#selNovoMot_"+veiculoId).value;
       if(!motoristaId) return;
-      try{ await Condutores.autorizar(veiculoId, motoristaId, user.id); toast("Motorista autorizado"); await renderMotoristas(); }
+      try{ await Condutores.autorizar(veiculoId, motoristaId, user.id); toast("Motorista autorizado"); await renderMotoristas(); await renderEscalaCondutores(); }
       catch(e){ toast(e.message,"stop"); }
     };
   });

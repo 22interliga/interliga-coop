@@ -19,7 +19,8 @@
     <div class="card">
       <div class="card-h"><h3>Parâmetros</h3></div>
       <div class="card-b">
-        <div class="field"><label>Veículos ativos na frota</label><input class="input" type="number" id="pVeiculos" value="3" min="1" max="10"></div>
+        <label>Cenário <select class="input" id="pCenario"><option>Normal</option><option>Verão / Alta demanda</option><option>Personalizado</option></select></label>
+        <div class="field"><label>Veículos disponíveis na frota</label><input class="input" type="number" id="pVeiculos" min="0"></div>
         <div class="field"><label>Viagens por veículo/dia</label><input class="input" type="number" id="pViagens" value="4" min="1"></div>
         <div class="field"><label>Capacidade por viagem (passageiros)</label><input class="input" type="number" id="pCapacidade" value="8" min="1"></div>
         <div class="field"><label>Ocupação média (%)</label><input class="input" type="number" id="pOcupacao" value="75" min="0" max="100"></div>
@@ -27,6 +28,9 @@
         <div class="field"><label>Dias operando por mês</label><input class="input" type="number" id="pDias" value="26" min="1" max="31"></div>
         <div class="field"><label>Mensalidade/repasse por veículo à cooperativa (R$)</label><input class="input" type="number" id="pMensalidade" value="800" min="0"></div>
         <div class="field"><label>Custo operacional por veículo/dia — combustível + manutenção (R$)</label><input class="input" type="number" id="pCusto" value="120" min="0"></div>
+        <label>Motorista e cobrador por veículo/dia (R$) <input class="input" id="pPessoal" type="number" min="0" value="0"></label>
+        <label>Outros custos por veículo/dia (R$) <input class="input" id="pOutros" type="number" min="0" value="0"></label>
+        <label>Despesas administrativas da cooperativa/mês (R$) <input class="input" id="pDespCoop" type="number" min="0" value="0"></label>
       </div>
     </div>
 
@@ -41,6 +45,7 @@
         </div>
         <h3 style="margin-top:8px">Por veículo / mês</h3>
         <div id="porVeiculo"></div>
+        <div id="comparacao" class="mt"></div>
         <div class="hint mt">Receita por veículo = viagens/dia × capacidade × ocupação × tarifa × dias. Resultado do proprietário = receita do veículo − mensalidade da cooperativa − custo operacional do período.</div>
       </div>
     </div>
@@ -53,8 +58,17 @@
 <script>
 boot("simulacao-comercial.html", async ()=>{
   requireLogin();
-  const ids = ["pVeiculos","pViagens","pCapacidade","pOcupacao","pTarifa","pDias","pMensalidade","pCusto"];
-  ids.forEach(id => $("#"+id).oninput = calcular);
+  $("#pVeiculos").value = (await DB.all("veiculos")).filter(v=>v.situacao==="Ativo").length;
+  const ids = ["pVeiculos","pViagens","pCapacidade","pOcupacao","pTarifa","pDias","pMensalidade","pCusto","pPessoal","pOutros","pDespCoop"];
+  ids.forEach(id => $("#"+id).oninput = ()=>{$("#pCenario").value="Personalizado";calcular();});
+  $("#pCenario").onchange = e=>{
+    if(e.target.value!=="Personalizado"){
+      const verao=e.target.value!=="Normal";
+      $("#pViagens").value=verao?6:4;
+      $("#pOcupacao").value=verao?90:75;
+    }
+    calcular();
+  };
   calcular();
 });
 
@@ -62,7 +76,7 @@ function calcular(){
   const v = id => Number($("#"+id).value)||0;
   const veiculos = v("pVeiculos"), viagens = v("pViagens"), cap = v("pCapacidade"),
     ocup = v("pOcupacao")/100, tarifa = v("pTarifa"), dias = v("pDias"),
-    mensalidade = v("pMensalidade"), custoDia = v("pCusto");
+    mensalidade = v("pMensalidade"), custoDia = v("pCusto")+v("pPessoal")+v("pOutros");
 
   const passageirosPorViagem = cap*ocup;
   const receitaVeiculoDia = viagens*passageirosPorViagem*tarifa;
@@ -78,6 +92,13 @@ function calcular(){
   $("#rMes").textContent = money(receitaFrotaMes);
   $("#rCoop").textContent = money(repasseCoopMes);
   $("#rProp").textContent = money(resultadoVeiculoMes);
+  const ocupacaoEquilibrio = viagens*cap*tarifa*dias ? 100*(mensalidade+custoVeiculoMes)/(viagens*cap*tarifa*dias) : null;
+  $("#comparacao").innerHTML = [
+    ["Resultado por veículo no cenário Normal",money(4*cap*.75*tarifa*dias-mensalidade-custoVeiculoMes)],
+    ["Resultado por veículo no Verão",money(6*cap*.9*tarifa*dias-mensalidade-custoVeiculoMes)],
+    ["Resultado administrativo estimado",money(repasseCoopMes-v("pDespCoop"))],
+    ["Ocupação para ponto de equilíbrio",ocupacaoEquilibrio===null?"—":ocupacaoEquilibrio.toFixed(1)+"%"],
+  ].map(([titulo,valor])=>`<div class="list-row"><span>${titulo}</span><b class="moneyval">${valor}</b></div>`).join("");
 
   $("#porVeiculo").innerHTML = `
     <div class="list-row"><span>Receita bruta do veículo</span><b class="num">${money(receitaVeiculoMes)}</b></div>

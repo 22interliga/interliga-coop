@@ -19,7 +19,7 @@
   <div class="page-head"><div><div class="eyebrow">Condução e programação</div><h1>Minha Escala</h1></div></div>
 
   <section class="card mb" id="turnosPessoais" hidden><div class="card-h"><h3>Meus turnos de condução</h3></div><ul class="card-b" id="listaTurnosPessoais"></ul></section>
-  <div class="banner">Este app ainda NÃO envia sua localização real pelo celular — a posição no mapa é simulada a partir do horário. Um serviço de localização real (referência: o serviço nativo Android da Interliga Mobilidade) ainda não foi integrado aqui.</div>
+  <div class="banner">Demonstração com posições simuladas. GPS do motorista pendente.</div>
 
   <div class="card mb" id="conducaoCard"></div>
 
@@ -118,7 +118,8 @@ async function renderConducao(){
     $("#btnTrocar")?.addEventListener("click", async () => {
       const alvo = $("#selTroca").value;
       if(alvo===ativa.veiculoId){ toast("Já está conduzindo este veículo"); return; }
-      try{ await Sessoes.trocar(alvo, user.id); toast("Veículo trocado"); await renderConducao(); await renderHoje(); }
+      if(!confirm("Encerrar a condução atual e assumir o veículo selecionado?")) return;
+      try{ await Sessoes.trocarVeiculo(ativa.veiculoId, alvo, user.id); toast("Veículo trocado"); await renderConducao(); await renderHoje(); }
       catch(e){ toast(e.message,"stop"); }
     });
     $("#btnEncerrar").onclick = async () => {
@@ -144,7 +145,8 @@ async function renderConducao(){
 async function renderHoje(){
   const today = T.today();
   const fila = await FILA.build(today, ROTA_PADRAO);
-  const minhas = fila.filter(v => MEUS_VEICULOS.includes(v.veiculoId));
+  const ativa = await Sessoes.ativaDoMotorista(getUser().id);
+  const minhas = fila.filter(v => ativa ? v.veiculoId===ativa.veiculoId : MEUS_VEICULOS.includes(v.veiculoId));
 
   if(!minhas.length){
     $("#escalasHoje").innerHTML = `<div class="card"><div class="card-b table-empty">Você não tem viagens programadas para hoje.</div></div>`;
@@ -165,14 +167,15 @@ async function renderHoje(){
       <div class="card-h"><h3>Veículo ${esc(veiculo?.prefixo||escala.veiculoId)}</h3><span class="chip brand"><i></i>posição ${escala.filaPosicao} na fila</span></div>
       <div class="card-b">
         <div class="muted">${esc(veiculo?.placa||"—")} · ${esc(veiculo?.modelo||"")}</div>
-        <span class="horario-grande">${p0.previsto}</span>
+        <span class="horario-grande">${p0.real || p0.previsto}</span>
+        <div class="muted">${p0.real ? "Saída efetiva · prevista " + p0.previsto : "Saída prevista"}</div>
         <div class="hint">Apresente-se 15 minutos antes da saída.</div>
-        ${!p0.real ? `<button class="btn primary mt" data-iniciar="${escala.veiculoId}">Iniciar viagem (saída agora)</button>` : ""}
+        ${!p0.real && ativa?.veiculoId===escala.veiculoId ? `<button class="btn primary mt" data-iniciar="${escala.veiculoId}">Iniciar viagem</button>` : ""}
         <div class="banner mt" style="margin-bottom:0">${esc(statusTrecho)}</div>
         <div class="mt">${escala.paradas.map((p,pi)=>`<div class="parada">
           <div class="parada-num">${pi+1}</div>
           <div><b>${esc(p.nome)}</b><div class="muted" style="font-size:11px">${pi===0?"Saída":pi===escala.paradas.length-1?"Destino":"Parada"}</div></div>
-          <div class="right"><b>${p.real||p.previsto}</b></div>
+          <div class="right"><b>${p.real||FILA.previsao(escala,pi)}</b></div>
         </div>`).join("")}</div>
       </div>
     </div>`;
@@ -181,8 +184,9 @@ async function renderHoje(){
 
   $$("#escalasHoje [data-iniciar]").forEach(btn=>{
     btn.onclick = async () => {
-      const r = await Modalidade.liberarSaida(T.today(), btn.dataset.iniciar, { motivo:"Iniciado pelo motorista", responsavelId:getUser().id });
+      const r = await Modalidade.iniciarViagem(T.today(), btn.dataset.iniciar, getUser().id);
       if(r.ok) toast("Viagem iniciada às "+r.registro.horario); else if(r.jaLiberado) toast("Viagem já tinha sido iniciada às "+r.horario,"warn");
+      else toast(r.erro,"stop");
       await renderHoje();
     };
   });

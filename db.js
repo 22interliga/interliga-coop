@@ -59,13 +59,70 @@
     toMin(hhmm){ const [h,m]=String(hhmm||"00:00").split(":").map(Number); return h*60+m; },
     toHHMM(min){ min=((min%1440)+1440)%1440; return String(Math.floor(min/60)).padStart(2,"0")+":"+String(min%60).padStart(2,"0"); },
     now(){ const d=new Date(); return d.getHours()*60+d.getMinutes(); },
-    today(){ return new Date().toISOString().slice(0,10); },
+    today(){ const d=new Date(); return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,"0")).join("-"); },
     weekday(dateStr){ return new Date(dateStr+"T12:00:00").getDay(); },
+  };
+
+  window.Caixa = {
+    quitada(c){ return ["quitado","paga","pago"].includes(String(c.situacao).trim().toLowerCase()); },
+    resumo(lancamentos, inicio="", fim=T.today(), hoje=T.today()){
+      const centavos = f => Math.round(Number(f.valor||0)*100);
+      const limite = fim < hoje ? fim : hoje;
+      const efetivos = lancamentos.filter(f=>!f.status || f.status==="Liquidado")
+        .map(f=>({...f,liquidacao:f.pagamento || f.data}))
+        .filter(f=>f.liquidacao && f.liquidacao<=limite);
+      const saldoInicial = efetivos.filter(f=>f.liquidacao<inicio).reduce((s,f)=>s+centavos(f),0);
+      const periodo = efetivos.filter(f=>f.liquidacao>=inicio);
+      const entradas = periodo.filter(f=>f.valor>0).reduce((s,f)=>s+centavos(f),0);
+      const saidas = periodo.filter(f=>f.valor<0).reduce((s,f)=>s-centavos(f),0);
+      const pendentes = lancamentos.filter(f=>f.status==="Pendente" && f.data>=inicio && f.data<=fim)
+        .reduce((s,f)=>s+Math.abs(centavos(f)),0);
+      return {saldoInicial:saldoInicial/100,entradas:entradas/100,saidas:saidas/100,
+        pendentes:pendentes/100,saldo:(saldoInicial+entradas-saidas)/100};
+    },
+    async pagamento(id, {reabrir=false, motivo="", responsavelId="", nome=""}={}){
+      if(C.USE_FIRESTORE) throw new Error("A baixa exige uma transação no servidor.");
+      const registrar = async () => {
+        const c = await DB.get("cobrancas",id);
+        if(!c) throw new Error("Cobrança não encontrada.");
+        if(this.quitada(c) !== reabrir) return false;
+        const agora = Date.now(), hoje = T.today();
+        const numero = c.cicloPagamento || 1;
+        const finId = "baixa_"+id+"_"+numero;
+        if(reabrir){
+          if(!motivo.trim()) throw new Error("Informe a justificativa do estorno.");
+          const original = c.finId && await DB.get("financeiro",c.finId);
+          if(original && !original.estornadoEm){
+            await DB.put("financeiro",{id:"estorno_"+original.id,estornoDeId:original.id,
+              valor:-Number(original.valor),tipo:original.tipo,descricao:"Estorno: "+original.descricao,
+              data:hoje,pagamento:hoje,status:"Liquidado",motivo,responsavelId,ts:agora});
+            await DB.put("financeiro",{...original,estornadoEm:agora});
+          }
+          Object.assign(c,{situacao:"Aberto",pagoEm:"",finId:"",cicloPagamento:numero+1});
+        }else{
+          await DB.put("financeiro",{id:finId,tipo:c.tipo==="Mensalidade"?"Mensalidade":"Taxa",
+            valor:Math.abs(c.valor),descricao:`${c.tipo} ${nome} (${c.referencia})`,
+            data:hoje,pagamento:hoje,status:"Liquidado",cobrancaId:id,responsavelId,ts:agora});
+          Object.assign(c,{situacao:"Quitado",pagoEm:hoje,finId,cicloPagamento:numero});
+        }
+        c.historico = [...(c.historico || []),{acao:reabrir?"estorno":"pagamento",motivo,responsavelId,ts:agora}];
+        await DB.put("cobrancas",c);
+        await window.logAuditAction?.(reabrir?"Cobrança reaberta":"Pagamento de cobrança",id+" "+motivo);
+        return true;
+      };
+      return window.navigator?.locks ? navigator.locks.request(key("cobranca_"+id), registrar) : registrar();
+    },
   };
 
   /* -------------------- lógica da fila com paradas -------------------- */
   window.FILA = {
     colFila(dateStr){ return "fila_"+dateStr; },
+    previsao(row, indice){
+      const paradas = row.paradas;
+      if (!paradas[0].real || !indice) return paradas[indice].previsto;
+      const deslocamento = (T.toMin(paradas[indice].previsto)-T.toMin(paradas[0].previsto)+1440)%1440;
+      return T.toHHMM(T.toMin(paradas[0].real)+deslocamento);
+    },
 
     // monta a fila do dia a partir das escalas dos veículos ativos.
     //
@@ -128,6 +185,7 @@
           };
         });
         return {
+          ...anterior,
           id: anterior?.id || DB.uid(),
           veiculoId: v.id,
           filaPosicao: anterior?.filaPosicao ?? (proximaPosicaoLivre++),
@@ -144,6 +202,9 @@
           historicoViagens: anterior?.historicoViagens || [],
         };
       });
+      for (const anterior of existente) {
+        if (!fila.some(row => row.id === anterior.id) && anterior.paradas.some(p => p.real)) fila.push(anterior);
+      }
       await DB.setAll(this.colFila(dateStr), fila);
       return fila;
     },
@@ -175,8 +236,9 @@
       const novaPosicao = Math.max(...arrOrdenado.map(f=>f.filaPosicao||0)) + 1;
 
       row.historicoViagens = [...(row.historicoViagens||[]), {
-        viagemNum: row.viagemNum||1, paradas: row.paradas, finalizadoEm: Date.now()
+        viagemNum: row.viagemNum||1, paradas: row.paradas, liberacao:row.liberacao, finalizadoEm: Date.now()
       }];
+      delete row.liberacao;
       row.viagemNum = (row.viagemNum||1) + 1;
       row.paradas = row.paradas.map((p,pi)=>({ ...p, previsto: T.toHHMM(nowM + pi*C.INTERVALO_PARADA_MIN), real:"", registros:[] }));
       row.status = "aguardando";
@@ -342,6 +404,30 @@
      app Android nem GPS real neste repositório). Garante, nesta simulação:
      1 sessão aberta por veículo, 1 sessão aberta por motorista. */
   window.Sessoes = {
+    async trocarVeiculo(origemId, destinoId, motoristaId){
+      if (C.USE_FIRESTORE) throw new Error("A troca exige uma transação no servidor.");
+      const trocar = async () => {
+        if (!(await Condutores.podeConduzir(destinoId,motoristaId)))
+          throw new Error("Motorista sem autorização para o veículo selecionado.");
+        const destino = await DB.get("veiculos",destinoId);
+        if (destino?.situacao !== "Ativo") throw new Error("Veículo indisponível.");
+        const sessoes = local.all("sessoesCondutor");
+        const atual = sessoes.find(s=>s.motoristaId===motoristaId && !s.encerradoEm);
+        if (atual?.veiculoId===destinoId) return atual;
+        if (!atual || atual.veiculoId!==origemId) throw new Error("O turno mudou. Atualize a tela.");
+        if (sessoes.some(s=>s.veiculoId===destinoId && !s.encerradoEm))
+          throw new Error("O destino já está em condução.");
+        const agora = Date.now();
+        atual.encerradoEm = agora;
+        atual.motivoEncerramento = "Troca de veículo";
+        const nova = {id:DB.uid(),veiculoId:destinoId,motoristaId,iniciadoEm:agora,encerradoEm:null};
+        sessoes.push(nova);
+        local.save("sessoesCondutor",sessoes);
+        await window.logAuditAction?.("Troca de veículo", `motorista=${motoristaId} origem=${origemId} destino=${destinoId}`);
+        return nova;
+      };
+      return window.navigator?.locks ? navigator.locks.request(key("sessoesCondutor"), trocar) : trocar();
+    },
     async ativaPara(veiculoId){
       const ses = await DB.all("sessoesCondutor");
       return ses.find(s=>s.veiculoId===veiculoId && !s.encerradoEm) || null;

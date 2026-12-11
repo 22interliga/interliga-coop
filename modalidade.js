@@ -91,11 +91,54 @@
       modalidade: await get(dateStr),
       totalFrotaDia: fila.length,
       viagensRealizadas,
+      viagensConcluidas: fila.reduce((total,f)=>total+(f.historicoViagens||[]).length+
+        Number(f.paradas.length>0 && f.paradas.every(p=>p.real)),0),
       liberacoesManuais: doDia.length,
       intervaloMedioMin,
       ocupacaoMedia,
     };
   }
 
-  window.Modalidade = { OPCOES, get, set, liberarSaida, indicadores };
+  async function autorizarLotacao(data, veiculoId, responsavelId, ocupacao, justificativa=""){
+    const erro = mensagem => ({ok:false,erro:mensagem});
+    const fila = await FILA.get(data);
+    const row = fila.find(f=>f.veiculoId===veiculoId);
+    if(!row || row.paradas[0].real) return erro("Viagem indisponível para liberação.");
+    const modalidade = await get(data);
+    const agora = T.now();
+    if(modalidade==="Normal" && agora<T.toMin(row.paradas[0].previsto) && !justificativa.trim())
+      return erro("Saída antecipada exige justificativa.");
+    if(modalidade!=="Normal"){
+      const v = await DB.get("veiculos",veiculoId);
+      if(!Number.isInteger(ocupacao) || ocupacao<=0 || ocupacao!==Number(v?.capacidade))
+        return erro("Informe a lotação correspondente à capacidade autorizada.");
+      const primeira = fila.filter(f=>!f.paradas[0].real && !["cancelada","nao-realizada"].includes(f.status))
+        .sort((a,b)=>a.filaPosicao-b.filaPosicao)[0];
+      if(primeira?.id!==row.id) return erro("Aguarde a posição do veículo na fila.");
+      const intervalo = COOP.INTERVALO_MIN_LOTACAO ?? 3;
+      if(fila.some(f=>f.paradas[0].real && agora-T.toMin(f.paradas[0].real)<intervalo))
+        return erro("Aguarde o intervalo mínimo entre partidas.");
+    }
+    row.liberacao = {horario:T.toHHMM(agora),responsavelId,ocupacao,justificativa};
+    row.status = "liberada";
+    await FILA.saveRow(data,row);
+    await window.logAuditAction?.("Saída autorizada", `${data} ${veiculoId} ${justificativa}`);
+    return {ok:true,registro:row.liberacao};
+  }
+
+  async function iniciarViagem(data, veiculoId, motoristaId){
+    const erro = mensagem => ({ok:false,erro:mensagem});
+    const sessao = await Sessoes.ativaPara(veiculoId);
+    if(sessao?.motoristaId!==motoristaId || !(await Condutores.podeConduzir(veiculoId,motoristaId)))
+      return erro("Assuma um veículo autorizado antes de iniciar.");
+    const agora = new Date();
+    const turnos = await Turnos.listar(veiculoId);
+    if(!turnos.some(t=>t.motoristaId===motoristaId && new Date(t.inicio)<=agora && agora<new Date(t.fim)))
+      return erro("Você precisa de um turno válido programado pelo responsável.");
+    const row = (await FILA.get(data)).find(f=>f.veiculoId===veiculoId);
+    if(!row?.liberacao || data!==T.today()) return erro("Aguarde a liberação da Operação.");
+    return liberarSaida(data,veiculoId,{motivo:"Início de viagem",responsavelId:motoristaId});
+  }
+
+  window.Modalidade = { OPCOES, get, set, liberarSaida, indicadores, autorizarLotacao, iniciarViagem };
 })();

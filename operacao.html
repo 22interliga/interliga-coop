@@ -182,7 +182,7 @@ async function updateModalidadeHint(){
   const date = $("#opDate").value;
   const ind = await Modalidade.indicadores(date);
   $("#modalidadeSelect").value = ind.modalidade;
-  const partes = [`${ind.viagensRealizadas}/${ind.totalFrotaDia} viagens realizadas`];
+  const partes = [`${ind.viagensConcluidas} viagens concluídas`];
   if(ind.intervaloMedioMin!=null) partes.push(`intervalo médio efetivo ${ind.intervaloMedioMin}min`);
   if(ind.ocupacaoMedia!=null) partes.push(`ocupação média informada ${ind.ocupacaoMedia}`);
   $("#modalidadeHint").textContent = partes.join(" · ");
@@ -214,10 +214,10 @@ function renderFila(fila){
     const semRegistro = !ehHoje && !p0.real && date < T.today();
     const status = finalizado ? '<span class="chip mut"><i></i>Finalizado</span>'
       : p0.real ? '<span class="chip brand"><i></i>Saiu</span>'
-      : late ? '<span class="chip stop"><i></i>Atrasado</span>'
+      : f.liberacao ? '<span class="chip brand"><i></i>Liberada</span>' : late ? '<span class="chip stop"><i></i>Atrasado</span>'
       : semRegistro ? '<span class="chip mut"><i></i>Sem registro</span>'
       : '<span class="chip go"><i></i>No horário</span>';
-    const podeLiberarSaida = !p0.real;
+    const podeLiberarSaida = ehHoje && !p0.real && !f.liberacao;
     // CMD003 seção 03 — operação contínua: só oferece "retornar à fila" para
     // o dia de hoje (reabrir uma viagem concluída de uma data passada não
     // faz sentido operacional, é só histórico).
@@ -228,13 +228,13 @@ function renderFila(fila){
       <div class="time">${p0.previsto}<small>PREVISTO</small></div>
       <div class="time">${p0.real||"—"}<small>REAL</small></div>
       <div class="right">${status}</div>
-      <div class="right">${podeLiberarSaida?`<button class="btn sm ghost" data-liberar="${f.veiculoId}">${icon("play")}Lotação atingida</button>`:""}${podeRetornar?`<button class="btn sm ghost" data-retornar="${f.veiculoId}">${icon("play")}Retornar à fila</button>`:""}</div>
+      <div class="right">${podeLiberarSaida?`<button class="btn sm ghost" data-liberar="${f.veiculoId}">${icon("play")}Liberar saída</button>`:""}${podeRetornar?`<button class="btn sm ghost" data-retornar="${f.veiculoId}">${icon("play")}Retornar à fila</button>`:""}</div>
     </div>`;
   }).join("") : `<div class="board-empty">Sem fila para esta data.</div>`;
 
   $$("#filaContainer [data-liberar]").forEach(btn=>{
     btn.onclick = async () => {
-      const r = await Modalidade.liberarSaida($("#opDate").value, btn.dataset.liberar, { motivo:"Lotação atingida", responsavelId:getUser().id });
+      const data = $("#opDate").value; const modo = await Modalidade.get(data); const entrada = prompt(modo==="Normal"?"Justificativa para saída antecipada (se aplicável)":"Passageiros a bordo"); if(entrada===null) return; const r = await Modalidade.autorizarLotacao(data,btn.dataset.liberar,getUser().id,modo==="Normal"?null:Number(entrada),modo==="Normal"?entrada:"");
       if(r.ok) toast("Saída liberada às "+r.registro.horario);
       else if(r.jaLiberado) toast("Este veículo já tinha saído às "+r.horario,"warn");
       else toast(r.erro||"Não foi possível liberar","stop");

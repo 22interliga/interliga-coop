@@ -96,7 +96,7 @@ function waLink(tel,msg){
 }
 function msgCobranca(c,nome){
   const venc=(c.vencimento||"").split("-").reverse().join("/");
-  const st=c.situacao==="Quitado"?"quitada ✅":"em aberto";
+  const st=Caixa.quitada(c)?"quitada ✅":"em aberto";
   return `Olá ${nome}! ${c.tipo} (${c.referencia}) — ${money(c.valor)}, vencimento ${venc}. Situação: ${st}. Cooperativa ${COOP.ROTA}.`;
 }
 
@@ -135,38 +135,39 @@ async function gerar(){
 }
 
 async function quitar(id){
-  const c=COB.find(x=>x.id===id); if(!c) return;
-  const nome=nameOf(PES,c.cooperadoId);
-  const fin=await DB.put("financeiro",{tipo:c.tipo==="Mensalidade"?"Mensalidade":"Taxa",
-    valor:Math.abs(c.valor), descricao:`${c.tipo} ${nome} (${c.referencia})`, data:T.today()});
-  c.situacao="Quitado"; c.pagoEm=T.today(); c.finId=fin.id;
-  await DB.put("cobrancas",c); await load(); render(); toast("Baixa registrada · entrou no caixa","go");
+  if(!confirm("Registrar o pagamento demonstrativo e lançar no caixa?")) return;
+  try{
+    const c=COB.find(x=>x.id===id);
+    await Caixa.pagamento(id,{responsavelId:getUser().id,nome:nameOf(PES,c?.cooperadoId)});
+    await load(); render(); toast("Pagamento registrado no caixa","go");
+  }catch(e){ toast(e.message,"stop"); }
 }
 async function reabrir(id){
-  const c=COB.find(x=>x.id===id); if(!c) return;
-  if(c.finId) await DB.del("financeiro",c.finId);
-  c.situacao="Aberto"; c.pagoEm=""; c.finId="";
-  await DB.put("cobrancas",c); await load(); render(); toast("Reaberta · removida do caixa");
+  const motivo=prompt("Justificativa para reabrir e estornar a cobrança:");
+  if(!motivo?.trim()) return;
+  try{
+    await Caixa.pagamento(id,{reabrir:true,motivo,responsavelId:getUser().id});
+    await load(); render(); toast("Cobrança reaberta");
+  }catch(e){ toast(e.message,"stop"); }
 }
-
 function render(){
-  const abertas=COB.filter(c=>c.situacao==="Aberto");
+  const abertas=COB.filter(c=>!Caixa.quitada(c));
   const emAberto=abertas.reduce((s,c)=>s+Number(c.valor||0),0);
   const hoje=T.today();
   const vencidas=abertas.filter(c=>c.vencimento && c.vencimento<hoje).length;
   const mes=hoje.slice(0,7);
-  const quitMes=COB.filter(c=>c.situacao==="Quitado" && (c.pagoEm||"").slice(0,7)===mes)
+  const quitMes=COB.filter(c=>Caixa.quitada(c) && (c.pagoEm||"").slice(0,7)===mes)
     .reduce((s,c)=>s+Number(c.valor||0),0);
   const kpi=(k,v,sub,cls)=>`<div class="card stat ${cls||""}"><div class="k">${k}</div>
-    <div class="v small">${v}</div><div class="sub">${sub||""}</div></div>`;
+    <div class="v small ${String(v).includes("R$")?"moneyval":""}">${v}</div><div class="sub">${sub||""}</div></div>`;
   $("#kpis").innerHTML=
     kpi("Em aberto",money(emAberto),abertas.length+" cobrança(s)","accent")+
     kpi("Vencidas",String(vencidas),"cooperados em atraso")+
     kpi("Recebido no mês",money(quitMes),"cobranças quitadas");
 
-  let rows=[...COB].sort((a,b)=>(a.situacao===b.situacao?0:a.situacao==="Aberto"?-1:1) || (a.vencimento||"").localeCompare(b.vencimento||""));
-  if(FILT==="open") rows=rows.filter(c=>c.situacao==="Aberto");
-  if(FILT==="paid") rows=rows.filter(c=>c.situacao==="Quitado");
+  let rows=[...COB].sort((a,b)=>(Number(Caixa.quitada(a))-Number(Caixa.quitada(b))) || (a.vencimento||"").localeCompare(b.vencimento||""));
+  if(FILT==="open") rows=rows.filter(c=>!Caixa.quitada(c));
+  if(FILT==="paid") rows=rows.filter(c=>Caixa.quitada(c));
 
   $("#lista").innerHTML = rows.length ? `<table class="table"><thead><tr>
     <th>Cooperado</th><th>Tipo</th><th>Referência</th><th>Venc.</th><th class="right">Valor</th>
@@ -175,20 +176,20 @@ function render(){
       const nome=nameOf(PES,c.cooperadoId);
       const co=PES.find(p=>p.id===c.cooperadoId)||{};
       const venc=(c.vencimento||"").split("-").reverse().join("/");
-      const atras=c.situacao==="Aberto" && c.vencimento && c.vencimento<T.today();
-      const chip=c.situacao==="Quitado"?'<span class="chip go"><i></i>Quitado</span>'
+      const atras=!Caixa.quitada(c) && c.vencimento && c.vencimento<T.today();
+      const chip=Caixa.quitada(c)?'<span class="chip go"><i></i>Quitado</span>'
         : atras?'<span class="chip stop"><i></i>Vencida</span>':'<span class="chip warn"><i></i>Em aberto</span>';
       const wa=waLink(co.telefone, msgCobranca(c,nome));
       return `<tr>
         <td><b>${esc(nome)}</b></td><td>${esc(c.tipo)}</td>
         <td class="muted">${esc(c.referencia)}</td><td class="num">${venc}</td>
-        <td class="right num" style="font-weight:700">${money(c.valor)}</td>
+        <td class="right num moneyval" style="font-weight:700">${money(c.valor)}</td>
         <td>${chip}</td>
         <td class="right"><div class="btn-row" style="justify-content:flex-end">
           ${wa?`<a class="btn sm wa" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>`:`<button class="btn sm ghost" disabled title="sem telefone">WhatsApp</button>`}
-          ${c.situacao==="Aberto"
-            ? `<button class="btn sm" data-q="${c.id}">Quitar</button>`
-            : `<button class="btn sm ghost" data-r="${c.id}">Reabrir</button>`}
+          ${!Caixa.quitada(c)
+            ? `<button class="btn sm" data-q="${c.id}">Registrar pagamento</button>`
+            : `<button class="btn sm ghost" data-r="${c.id}">Reabrir / estornar</button>`}
         </div></td></tr>`;
     }).join("")+`</tbody></table>`
     : `<div class="table-empty">Nenhuma cobrança. Clique em “Gerar cobrança”.</div>`;

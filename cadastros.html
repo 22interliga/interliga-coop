@@ -157,9 +157,7 @@
     </div>
     <div style="margin-bottom:16px">
       <label class="lbl">Dias de escala</label>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px">
-        ${COOP.DIAS.map((d,i)=>`<label class="chk"><input type="checkbox" class="dia-check" value="${i}"> ${d}</label>`).join("")}
-      </div>
+      <div id="vmDias" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:8px"></div>
     </div>
     <div style="display:flex;gap:8px">
       <button class="btn" id="saveVeic">Salvar</button>
@@ -360,12 +358,13 @@ function openModalVeic(id){
   $("#vmMot").innerHTML = `<option value="">Ninguém</option>${PES.filter(p=>p.tipo==="Motorista").map(p=>`<option value="${p.id}" ${currentVeic.motoristaId===p.id?"selected":""}>${esc(p.nome)}</option>`).join("")}`;
   $("#vmCob").innerHTML = `<option value="">Ninguém</option>${PES.filter(p=>p.tipo==="Motorista").map(p=>`<option value="${p.id}" ${currentVeic.cobradorId===p.id?"selected":""}>${esc(p.nome)}</option>`).join("")}`;
   
-  $$(".dia-check").forEach(c => c.checked = (currentVeic.escalaDias||[]).includes(Number(c.value)));
+  $("#vmDias").innerHTML = COOP.DIAS.map((dia,i)=>`<label class="chk"><input type="checkbox" class="dia-check" value="${i}" ${(currentVeic.escalaDias||[]).includes(i)?"checked":""}> ${esc(dia)}</label>`).join("");
   $("#modalVeic").style.display="block";
 }
 
 async function saveVeic(){
   const v = {
+    ...currentVeic,
     id: currentVeic?.id || DB.uid(),
     prefixo: $("#vmPrefixo").value,
     placa: $("#vmPlaca").value,
@@ -374,6 +373,7 @@ async function saveVeic(){
     ano: Number($("#vmAno").value),
     capacidade: Number($("#vmCap").value),
     proprietarioId: $("#vmProp").value,
+    responsavelId: currentVeic?.proprietarioId===$("#vmProp").value ? currentVeic.responsavelId||"" : "",
     motoristaId: $("#vmMot").value,
     cobradorId: $("#vmCob").value,
     situacao: $("#vmSit").value,

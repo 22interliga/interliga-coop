@@ -312,7 +312,7 @@ async function saveParada(){
   const user = getUser();
 
   // Detecta atraso (não é na saída, só nas paradas intermediárias e destino)
-  const eAtraso = currentParada.ordem > 1 && T.toMin(hora) > T.toMin(currentParada.previsto) + COOP.TOLERANCIA_MIN;
+  const viagem = (await FILA.get(DATE)).find(f=>f.veiculoId===currentVeicId); if(!viagem || viagem.paradas[currentParadaIdx]?.real) return toast("Passagem já registrada ou indisponível","warn"); const origem = viagem.paradas[0].real; if(currentParadaIdx && (!origem || T.toMin(hora)<T.toMin(origem) || !viagem.paradas[currentParadaIdx-1].real || T.toMin(hora)<T.toMin(viagem.paradas[currentParadaIdx-1].real))) return toast("Confira a sequência e os horários das passagens","stop"); const atrasoMin = origem ? T.toMin(hora)-T.toMin(origem)-(COOP.TEMPO_AB_MIN??20) : 0; const eAtraso = currentParadaIdx===(COOP.PONTO_B_INDEX??2) && atrasoMin>0;
 
   // Registra a fiscalização
   const reg = {
@@ -335,7 +335,7 @@ async function saveParada(){
   await DB.put("fiscalizacoes", reg);
 
   // Atualiza a fila
-  const filaRow = FILA_DATA.find(f => f.veiculoId === currentVeicId);
+  const filaRow = viagem;
   if(filaRow) {
     filaRow.paradas[currentParadaIdx].real = hora;
     if(!filaRow.paradas[currentParadaIdx].registros) filaRow.paradas[currentParadaIdx].registros = [];
@@ -346,7 +346,7 @@ async function saveParada(){
   // Aplica penalidade configurável se detectou atraso (CMD001-B: regra por
   // minuto de atraso, não mais fixa em 1 posição — ver Admin > Configurações)
   if(eAtraso) {
-    const atrasoMin = T.toMin(hora) - T.toMin(currentParada.previsto);
+
     const pena = await Penalidades.aplicarSeNecessario({
       dateStr: DATE, veiculoId: currentVeicId, paradaId: currentParada.parada,
       atrasoMin, motivo: `Atraso de ${atrasoMin}min detectado pelo fiscal na parada "${currentParada.nome}"`,

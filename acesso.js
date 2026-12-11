@@ -41,6 +41,14 @@ async function iniciarAcesso() {
       }
       if (!lista.children.length) lista.textContent = "Nenhuma pessoa disponível neste perfil.";
       ultimoPerfil = btn;
+      const busca = $("#buscaPessoa");
+      busca.value = "";
+      $("#filtroPessoa").hidden = !["Proprietário","Motorista"].includes(perfil);
+      busca.oninput = () => {
+        const normalizar = valor => valor.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu,"");
+        const termo = normalizar(busca.value.trim());
+        for(const item of lista.children) item.hidden = !normalizar(item.textContent).includes(termo);
+      };
       $("#selRole").textContent = nome;
       roles.hidden = true;
       selection.hidden = false;

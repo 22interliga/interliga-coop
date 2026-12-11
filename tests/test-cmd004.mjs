@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import { loadBrowserScript } from "./load-browser-script.mjs";
+
+function ambiente(){
+  const dados=new Map();
+  const localStorage={getItem:k=>dados.get(k),setItem:(k,v)=>dados.set(k,v)};
+  const COOP={COL:"cmd004_",ROTA_PADRAO:"rota",PRIMEIRA_SAIDA:"05:00",INTERVALO_MIN:10,INTERVALO_PARADA_MIN:20};
+  const ctx=loadBrowserScript(fileURLToPath(new URL("../db.js",import.meta.url)),{COOP,localStorage});
+  vm.runInContext(fs.readFileSync(new URL("../modalidade.js",import.meta.url),"utf8"),ctx);
+  return ctx;
+}
+
+test("troca entre veículos preserva origem na recusa e encerra/abre juntos quando aceita",async()=>{
+  const {DB,Sessoes}=ambiente();
+  for(const id of ["v1","v30"]) await DB.put("veiculos",{id,situacao:"Ativo"});
+  for(const [veiculoId,motoristaId] of [["v1","carlos"],["v30","carlos"],["v30","marcos"]])
+    await DB.put("autorizacoesMotorista",{veiculoId,motoristaId,status:"ativo"});
+  await Sessoes.assumir("v1","carlos");
+  await Sessoes.assumir("v30","marcos");
+  await assert.rejects(Sessoes.trocarVeiculo("v1","v30","carlos"),/já está em condução/);
+  assert.equal((await Sessoes.ativaDoMotorista("carlos")).veiculoId,"v1");
+  await Sessoes.encerrar("v30","marcos");
+  await Sessoes.trocarVeiculo("v1","v30","carlos");
+  assert.equal(await Sessoes.ativaPara("v1"),null);
+  assert.equal((await Sessoes.ativaDoMotorista("carlos")).veiculoId,"v30");
+});
+
+test("17:26 é a base da previsão, sem reescrever horário programado",()=>{
+  const {FILA}=ambiente();
+  const row={paradas:[{previsto:"05:00",real:"17:26"},{previsto:"06:00"}]};
+  assert.equal(FILA.previsao(row,1),"18:26");
+  assert.equal(row.paradas[1].previsto,"06:00");
+});
+
+test("liberação em alta demanda observa fila e capacidade, sem registrar partida",async()=>{
+  const {DB,FILA,Modalidade,T}=ambiente();
+  const data=T.today();
+  await DB.put("veiculos",{id:"v1",capacidade:8});
+  await DB.put("veiculos",{id:"v2",capacidade:8});
+  const row=id=>({id,veiculoId:id,filaPosicao:Number(id.slice(1)),paradas:[{previsto:"06:00"},{previsto:"06:20"}]});
+  await DB.setAll(FILA.colFila(data),[row("v1"),row("v2")]);
+  await Modalidade.set(data,"Alta demanda");
+  assert.match((await Modalidade.autorizarLotacao(data,"v2","op",8)).erro,/fila/);
+  assert.match((await Modalidade.autorizarLotacao(data,"v1","op",9)).erro,/capacidade/);
+  assert.equal((await Modalidade.autorizarLotacao(data,"v1","op",8)).ok,true);
+  assert.equal((await FILA.get(data))[0].paradas[0].real,undefined);
+  assert.equal((await Modalidade.indicadores(data)).viagensConcluidas,0);
+  assert.match((await Modalidade.iniciarViagem(data,"v1","mot")).erro,/Assuma/);
+});
+
+test("baixa idempotente, estorno com histórico e novo pagamento",async()=>{
+  const {DB,Caixa}=ambiente();
+  await DB.put("cobrancas",{id:"c",valor:200,situacao:"Em aberto",tipo:"Mensalidade"});
+  assert.equal(await Caixa.pagamento("c"),true);
+  assert.equal(await Caixa.pagamento("c"),false);
+  await assert.rejects(Caixa.pagamento("c",{reabrir:true}),/justificativa/);
+  await Caixa.pagamento("c",{reabrir:true,motivo:"Registro duplicado no recibo"});
+  assert.equal(Caixa.resumo(await DB.all("financeiro")).saldo,0);
+  await Caixa.pagamento("c");
+  assert.equal(Caixa.resumo(await DB.all("financeiro")).saldo,200);
+  assert.equal((await DB.get("cobrancas","c")).historico.length,3);
+});
+
+test("saldo anterior atravessa o exercício e futuros ou pendentes ficam fora do caixa",()=>{
+  const {Caixa}=ambiente();
+  const movimentos=[
+    {valor:100,data:"2026-12-31"},{valor:-20,data:"2027-01-01"},
+    {valor:40,data:"2027-01-02",status:"Pendente"},{valor:80,data:"2027-12-31"},
+  ];
+  const resumo=Caixa.resumo(movimentos,"2027-01-01","2027-12-31","2027-01-02");
+  assert.equal(resumo.saldoInicial,100);
+  assert.equal(resumo.saldo,80);
+  assert.equal(resumo.pendentes,40);
+});

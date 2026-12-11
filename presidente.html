@@ -136,11 +136,11 @@ async function renderBoard(date){
 
 async function renderFinanceiro(){
   const [fin, cobr] = await Promise.all([DB.all("financeiro"), DB.all("cobrancas")]);
-  const entradas = fin.reduce((s,f)=>s+Number(f.valor||0),0);
-  const emAberto = cobr.filter(c=>c.situacao!=="Quitado"&&c.situacao!=="Paga").reduce((s,c)=>s+Number(c.valor||0),0);
+  const entradas = Caixa.resumo(fin).saldo;
+  const emAberto = cobr.filter(c=>!Caixa.quitada(c)).reduce((s,c)=>s+Number(c.valor||0),0);
   $("#toggleValoresFin").innerHTML = botaoOcultarValoresHTML();
   $("#resumoFin").innerHTML = `
-    <div class="list-row"><span>Receita registrada</span><b class="num moneyval">${money(entradas)}</b></div>
+    <div class="list-row"><span>Saldo administrativo</span><b class="num moneyval">${money(entradas)}</b></div>
     <div class="list-row"><span>Cobranças em aberto</span><b class="num moneyval">${money(emAberto)}</b></div>
     <div class="list-row"><span>Proprietários</span><b class="num">${PES.filter(p=>p.tipo==="Proprietário").length}</b></div>`;
 }

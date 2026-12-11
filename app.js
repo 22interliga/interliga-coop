@@ -342,15 +342,17 @@ async function abrirFichaVeiculo(veiculoId, veiculos, pessoas){
 // estornado e cria um 2º lançamento, de valor invertido, referenciando o
 // original. O caixa consolidado soma os dois e fecha certo; o histórico
 // mostra os dois lados da correção, não um buraco silencioso.
-async function estornarLancamento(financeiroId){
+async function estornarLancamento(financeiroId,motivo=""){
   const original = await DB.get("financeiro", financeiroId);
   if(!original) throw new Error("Lançamento não encontrado.");
+  if(original.status==="Pendente") throw new Error("Um lançamento pendente ainda não tem pagamento a estornar.");
+  if(original.cobrancaId) throw new Error("Estorne este pagamento pelo painel de Cobranças.");
   if(original.estornadoEm) throw new Error("Este lançamento já foi estornado.");
   if(original.estornoDeId) throw new Error("Um estorno não pode ser estornado — lance um novo registro se precisar corrigir.");
   const estorno = {
     id: DB.uid(), tipo: original.tipo, valor: -Number(original.valor||0),
     descricao: `Estorno: ${original.descricao||original.tipo}`, data: T.today(),
-    estornoDeId: original.id, ts: Date.now()
+    estornoDeId: original.id, motivo, ts: Date.now()
   };
   await DB.put("financeiro", estorno);
   original.estornadoEm = Date.now();
@@ -419,7 +421,7 @@ function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim, data, cond
     } else {
       const p0 = row.paradas[0];
       const ultima = row.paradas[row.paradas.length-1];
-      saida = p0.previsto; previsaoChegada = ultima.previsto;
+      saida = p0.real || p0.previsto; previsaoChegada = ultima.real || window.FILA?.previsao(row,row.paradas.length-1) || ultima.previsto;
       const finalizado = row.paradas.every(p=>p.real);
       if(finalizado) status = "finalizado";
       else if(!ehHoje) status = data < T.today() ? "sem-registro" : "aguardando";
@@ -457,7 +459,7 @@ function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim, data, cond
 function frotaKpisHTML(linhas){
   const cont = k => linhas.filter(l=>l.status===k).length;
   const kpis = [
-    ["Frota ativa", linhas.length],
+    ["Frota cadastrada", linhas.length], ["Disponível", linhas.length-cont("indisponivel")],
     ["Em viagem", cont("em-viagem")],
     ["Aguardando", cont("aguardando")],
     ["Atrasados", cont("atrasado")],

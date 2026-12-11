@@ -10,7 +10,8 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
   html,body{background:var(--ink);color:#e8eefb;height:100%;overflow:hidden}
-  .tv{display:grid;grid-template-rows:auto auto 1fr;height:100vh;box-sizing:border-box;padding:14px 18px;gap:10px}
+  body{display:grid;grid-template-rows:auto minmax(0,1fr)}
+  .tv{display:grid;grid-template-rows:auto auto 1fr;min-height:0;box-sizing:border-box;padding:12px 16px;gap:8px}
   .tv-head{display:flex;justify-content:space-between;align-items:center}
   .tv-head .brandrow{display:flex;align-items:center;gap:10px}
   .tv-head h1{font-size:clamp(18px,2vw,28px);color:#fff;margin:0}
@@ -18,12 +19,22 @@
   .tv-body{display:grid;grid-template-columns:3fr 2fr;gap:14px;min-height:0}
   .tv-col{display:flex;flex-direction:column;gap:10px;min-height:0}
   .tv-map{flex:1;border-radius:14px;overflow:hidden;border:1px solid var(--ink-line);min-height:0}
-  .tv-kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+  .tv-kpis .tv-kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+  .tv-kpis .k-card{background:var(--ink-2);color:white}
+  .tv-kpis .k-card span{color:#e1ebfa}
   .tv-kpis .k{background:var(--ink-2);border:1px solid var(--ink-line);border-radius:10px;padding:8px 6px;text-align:center}
   .tv-kpis .k b{display:block;font-size:clamp(16px,1.6vw,24px);color:#fff}
   .tv-kpis .k span{font-size:10px;color:#9fb0cc;text-transform:uppercase;letter-spacing:.3px}
   .tv-board{flex:1;overflow-y:auto;min-height:0}
-  .tv-board .board-row{grid-template-columns:44px 1fr 80px 80px 70px 90px;font-size:clamp(11px,1vw,14px);padding:10px 14px}
+  .tv-board .board-row{grid-template-columns:34px minmax(54px,1fr) repeat(3,minmax(44px,.68fr)) minmax(68px,1fr);font-size:clamp(11px,.82vw,17px);padding:8px 10px;gap:5px}
+  .tv-head,.tv-controls{flex-wrap:wrap;gap:8px}
+  :fullscreen .tv-board{overflow:hidden}
+  :fullscreen .tv-search{display:none}
+  @media(max-width:800px){
+    .tv-body{grid-template-columns:1fr;grid-template-rows:minmax(120px,1fr) minmax(120px,1fr);gap:8px}
+    .tv-kpis .tv-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .tv{padding:6px}
+  }
   .tv-board .ord{font-size:clamp(16px,1.6vw,22px)}
   .tv-board .time{font-size:clamp(13px,1.2vw,18px)}
   .tv-board .board-row.near-b{background:linear-gradient(90deg,rgba(242,169,59,.22),transparent)}
@@ -61,7 +72,7 @@
     </div>
     <div class="tv-col">
       <div class="board" style="flex:1;display:flex;flex-direction:column;min-height:0">
-        <div class="board-h"><span>Fila de saídas — hoje</span><span class="live"><i></i>ao vivo</span></div>
+        <div class="board-h"><span>Fila de saídas — hoje</span><label class="tv-search">Prefixo <input id="tvBusca" type="search" size="7"></label><span id="tvPagina"></span></div>
         <div class="tv-board" id="board"></div>
       </div>
     </div>
@@ -98,13 +109,22 @@ async function bootTv(){
   const date = T.today();
   const pontoB = (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem)[COOP.PONTO_B_INDEX ?? 2];
 
+  let pagina=0;
   async function renderTudo(posicoesSim){
     const fila = (await FILA.build(date, ROTA_PADRAO)).slice().sort((a,b)=>a.filaPosicao-b.filaPosicao);
+    veic = await DB.all("veiculos");
     const linhas = montarLinhasFrota(veic, fila, pes, posicoesSim || Simulador.cacheVisual, undefined, await condutoresAtivosMapa());
-    $("#tvKpis").innerHTML = frotaKpisHTML(linhas).replace('class="frota-kpis"','class="tv-kpis" id="tvKpis"');
+    $("#tvKpis").innerHTML = frotaKpisHTML(linhas).replace('class="frota-kpis"','class="tv-kpis"');
 
     const porVeiculo = Object.fromEntries(linhas.map(l=>[l.veiculo.id,l]));
-    $("#board").innerHTML = fila.length ? fila.map(f => {
+    const consulta = document.fullscreenElement ? "" : $("#tvBusca").value.trim().toLowerCase();
+    const filtradas = fila.filter(f=>String(porVeiculo[f.veiculoId]?.veiculo.prefixo||"").toLowerCase().includes(consulta));
+    const tamanho = Math.max(1,Math.floor($("#board").clientHeight/85));
+    const total = Math.max(1,Math.ceil(filtradas.length/tamanho));
+    const indice = pagina % total;
+    const visiveis = document.fullscreenElement ? filtradas.slice(indice*tamanho,(indice+1)*tamanho) : filtradas;
+    $("#tvPagina").textContent = document.fullscreenElement ? `${indice+1} / ${total}` : "";
+    $("#board").innerHTML = visiveis.length ? visiveis.map(f => {
       const v = veic.find(x=>x.id===f.veiculoId) || {};
       const p0 = f.paradas[0];
       const sim = (posicoesSim||Simulador.cacheVisual)?.[f.veiculoId];
@@ -127,7 +147,9 @@ async function bootTv(){
   }
 
   await renderTudo();
-  setInterval(() => renderTudo(), 8000);
+  $("#tvBusca").oninput=()=>renderTudo();
+  document.addEventListener("fullscreenchange",()=>{pagina=0; renderTudo();});
+  setInterval(() => { if(document.fullscreenElement) pagina++; renderTudo(); }, 8000);
 
   function iniciarSimulacao(){ Simulador.start(date, posicoes => { Mapa.atualizarFrota(mapa, posicoes); renderTudo(posicoes); }); rodando=true; atualizarDot(); }
   function atualizarDot(){ $("#simDot").className = rodando ? "live-dot" : "paused-dot"; }

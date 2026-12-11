@@ -1,0 +1,80 @@
+import { DatabaseSync } from 'node:sqlite';
+import { createHash,randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { route,purge } from '../cloudflare/worker.mjs';
+
+function fixture(t){
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>db.close());
+  db.exec(readFileSync(new URL('../cloudflare/migrations/0001_piloto.sql',import.meta.url),'utf8'));
+  const dbAdapter={
+    prepare(sql){return {bind(...args){return {
+      first:async()=>db.prepare(sql).get(...args)||null,
+      all:async()=>({results:db.prepare(sql).all(...args)}),
+      run:async()=>({meta:db.prepare(sql).run(...args)}),
+    };}};},
+    batch:commands=>Promise.all(commands.map(q=>q.run())),
+  };
+  const limiter={limit:async()=>({success:true})};
+  const env={DB:dbAdapter,RETENTION_HOURS:'1',LOGIN_LIMIT:limiter,API_LIMIT:limiter,
+    ASSETS:{fetch:async()=>new Response('data-role="@ROLE@" data-poll="0" @TITLE@')}};
+  const password='ef'.repeat(24);
+  db.exec("INSERT INTO tenants VALUES('a'),('b')");
+  for(const [name,tenant,role] of [['dono','a','proprietario'],['mot','a','motorista'],['ops','a','operacao'],['tv','a','tv'],['outro','b','tv']]){
+    const digest=createHash('sha256').update(name+'\0'+password).digest('hex');
+    db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(name,tenant,role,digest);
+  }
+  db.exec("INSERT INTO vehicles(tenant,id,owner,slot) VALUES('a','001','dono',1)");
+  let time=Date.parse('2026-12-11T17:00:00Z');
+  const req=(path,token,data)=>route(new Request('https://fixture.test'+path,{
+    method:data?'POST':'GET',headers:token?{Authorization:'Bearer '+token}:{},body:data?JSON.stringify(data):undefined,
+  }),env,time);
+  const login=async name=>(await (await req('/login',null,{name,password})).json()).token;
+  return {db,env,req,login,now:()=>time,advance:ms=>time+=ms};
+}
+
+test('Worker: inicia turno, recebe GPS, limita acesso e encerra pelo backend',async t=>{
+  const f=fixture(t);
+  const [owner,driver,ops,tv,other]=await Promise.all(['dono','mot','ops','tv','outro'].map(f.login));
+  const spec={vehicle:'001',driver:'mot',start:f.now()-1000,end:f.now()+120000,direction:'volta',expected:f.now()+60000};
+  assert.equal((await f.req('/turnos',tv,spec)).status,403);
+  const shift=await (await f.req('/turnos',owner,spec)).json();
+  assert.equal((await f.req('/turnos',owner,spec)).status,409);
+  assert.equal((await f.req('/viagem',ops,{id:shift.id,action:'iniciar'})).status,200);
+  const point={shift:shift.id,id:randomUUID(),captured:f.now(),lat:-12,lon:-38,accuracy:3,speed:3};
+  assert.equal((await f.req('/gps',driver,point)).status,200);
+  assert.equal((await (await f.req('/gps',driver,point)).json()).duplicate,true);
+  const [vehicle]=await (await f.req('/frota',tv)).json();
+  assert.equal(vehicle.direction,'volta');
+  assert.equal(vehicle.status,'em-movimento');
+  assert.deepEqual(await (await f.req('/frota',other)).json(),[]);
+  assert.equal((await f.req('/cotas',tv)).status,403);
+  assert.equal((await (await f.req('/cotas',ops)).json()).veiculos[0].samples,1);
+  assert.equal((await f.req('/viagem',ops,{id:shift.id,action:'concluir'})).status,200);
+  assert.equal((await f.req('/turnos/encerrar',owner,{id:shift.id})).status,200);
+  assert.equal((await (await f.req('/turno/status?id='+shift.id,driver)).json()).active,false);
+  assert.equal((await f.req('/gps',driver,{...point,id:randomUUID()})).status,403);
+});
+
+test('Worker: teto de três slots e 3.000 amostras únicas por veículo/dia, retenção e interface isolada',async t=>{
+  const f=fixture(t);
+  f.db.exec("INSERT INTO vehicles(tenant,id,owner,slot) VALUES('a','002','dono',2),('a','003','dono',3)");
+  assert.throws(()=>f.db.exec("INSERT INTO vehicles(tenant,id,owner,slot) VALUES('a','004','dono',4)"));
+  const [owner,driver,ops]=await Promise.all(['dono','mot','ops'].map(f.login));
+  const s=(await (await f.req('/turnos',owner,{vehicle:'001',driver:'mot',start:f.now()-1000,end:f.now()+120000})).json()).id;
+  const point={shift:s,id:randomUUID(),captured:f.now(),lat:-12,lon:-38,accuracy:3};
+  f.db.exec("INSERT INTO budget VALUES('2026-12-11',1,2999)");
+  assert.equal((await f.req('/gps',driver,point)).status,200);
+  assert.equal((await f.req('/gps',driver,{...point,id:randomUUID()})).status,429);
+  assert.equal((await (await f.req('/gps',driver,point)).json()).duplicate,true);
+  const quota=await (await f.req('/cotas',ops)).json();
+  assert.equal(quota.veiculos.find(v=>v.vehicle==='001').samples,3000);
+  assert.equal(quota.retencaoHoras,1);
+  f.advance(3600001);
+  await purge(f.env,f.now());
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM samples').get().n,0);
+  assert.match(await (await f.req('/presidente.html')).text(),/data-role="presidente" data-poll="15000"/);
+  assert.equal((await f.req('/frota')).status,401);
+});

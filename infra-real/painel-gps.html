@@ -7,7 +7,7 @@
 <style>[hidden]{display:none!important}</style>
 <script src="/painel-gps.js" defer></script>
 </head>
-<body data-role="@ROLE@">
+<body data-role="@ROLE@" data-poll="0">
 <main class="access-layout" id="acessoReal">
   <section class="access-hero">
     <div class="access-brand"><img src="/marca-interliga.webp" width="62" height="62" alt="Interliga Tecnologia">Interliga Coop</div>
@@ -25,6 +25,7 @@
   <header class="page-head"><div><div class="eyebrow">Interliga Coop · GPS real de homologação</div><h1>@TITLE@</h1></div>
   <div class="btn-row"><button class="btn ghost" id="telaCheia" hidden>Tela cheia</button><button class="btn ghost" id="sair">Sair</button></div></header>
   <p id="estado" role="status"></p>
+  <p id="cotas" class="hint" hidden></p>
   <div class="grid g-2">
     <div class="card"><header class="card-h"><h3>Mapa da frota</h3><label><input type="checkbox" id="tiles"> Mapa de fundo</label></header>
       <div id="mapa" style="position:relative;height:380px;overflow:hidden;background:#dce8f4" aria-label="Mapa de posições GPS"></div>

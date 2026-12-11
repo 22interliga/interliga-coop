@@ -1,0 +1,32 @@
+name = "interliga-coop-piloto-gps"
+main = "worker.mjs"
+compatibility_date = "2026-12-11"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./assets"
+binding = "ASSETS"
+run_worker_first = true
+
+[vars]
+RETENTION_HOURS = "24"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "interliga-coop-piloto-gps"
+database_id = "PREENCHER_ID_D1_INDEPENDENTE"
+migrations_dir = "./migrations"
+
+[[ratelimits]]
+name = "LOGIN_LIMIT"
+namespace_id = "1001"
+simple = { limit = 6, period = 60 }
+
+[[ratelimits]]
+name = "API_LIMIT"
+namespace_id = "1002"
+simple = { limit = 30, period = 60 }
+
+[triggers]
+crons = ["*/5 * * * *"]

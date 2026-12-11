@@ -6,6 +6,7 @@ const statuses={
   'fora-de-turno':['Fora de turno','#48596d'],'velocidade-indisponivel':['Velocidade indisponível','#554484'],
 };
 let token='', role='', stream, fleet=[], selected='';
+const pollMs=Number(document.body.dataset.poll);
 function pixel(p,z){
   const n=256*2**z, a=Math.sin(Math.max(-85,Math.min(85,p.lat))*Math.PI/180);
   return [(p.lon+180)/360*n,(.5-Math.log((1+a)/(1-a))/(4*Math.PI))*n];
@@ -107,6 +108,32 @@ async function watch(signal){
     render();await new Promise(resolve=>setTimeout(resolve,3000));
   }
 }
+async function poll(signal){
+  let iter=0;
+  while(!signal.aborted){
+    try{
+      const r=await fetch('/frota',{headers:{Authorization:'Bearer '+token},signal,cache:'no-store'});
+      if(r.status===401){await sair();$('loginStatus').textContent='Sessão encerrada.';return;}
+      if(!r.ok)throw Error('Consulta indisponível');
+      fleet=await r.json();
+      $('estado').textContent='Conectado · GPS atualizado a cada '+pollMs/1000+' segundos';
+      render();
+      if(['operacao','presidente'].includes(role)&&iter++%4===0){
+        const q=await api('/cotas');
+        const uso=q.veiculos.map(v=>v.vehicle+' '+v.samples+'/'+q.limitePorVeiculo).join(' · ');
+        const alerta=q.veiculos.some(v=>v.samples>=q.limitePorVeiculo*.8);
+        $('cotas').textContent=(alerta?'Atenção · ':'')+'Amostras recebidas hoje (UTC) · '+(uso||'Sem veículos')+' · retenção de '+q.retencaoHoras+' h';
+        $('cotas').hidden=false;
+      }
+    }catch(error){
+      if(signal.aborted)return;
+      $('estado').textContent='Atualização indisponível · aguardando nova consulta';
+      fleet=fleet.map(row=>({...row,status:row.shift?'sem-sinal':row.status,position:row.position&&{...row.position,fresh:false}}));
+      render();
+    }
+    await new Promise(resolve=>setTimeout(resolve,pollMs));
+  }
+}
 async function sair(){
   stream?.abort();
   const logout=token?api('/logout',{}).catch(()=>{}):Promise.resolve();
@@ -124,7 +151,8 @@ $('login').onsubmit=async e=>{
     $('painelReal').querySelector('h1').textContent={motorista:'Minha escala',proprietario:'Meus veículos',fiscal:'Fiscalização',operacao:'Operação',presidente:'Painel presidencial',tv:'Central de monitoramento TV'}[role];
     $('escala').hidden=role!=='proprietario';$('telaCheia').hidden=role!=='tv';
     history.replaceState(null,'','/'+pages[role]);
-    stream=new AbortController();watch(stream.signal);
+    stream=new AbortController();
+    if(pollMs>0)poll(stream.signal);else watch(stream.signal);
   }catch(error){$('loginStatus').textContent=error.message;}
 };
 $('escala').onsubmit=async e=>{

@@ -252,7 +252,8 @@ async function mostrarLinkViagem(veiculoId){
   if(!win) return toast("Permita pop-ups para ver o link/QR","stop");
   win.document.write(`<title>Link da viagem</title><body style="font-family:sans-serif;padding:16px;text-align:center">
     <p style="font-size:13px;word-break:break-all">${esc(url)}</p><canvas id="qr"></canvas>
-    <p style="font-size:11px;color:#666;margin-top:10px">Válido até ${new Date(expiraEm).toLocaleString("pt-BR")} — só para esta data/veículo.</p></body>`);
+    <p style="font-size:11px;color:#666;margin-top:10px">Válido até ${new Date(expiraEm).toLocaleString("pt-BR")} — só para esta data/veículo.</p><script src="ocorrencias-ui.js"></script>
+</body>`);
   win.document.close();
   QRCode.toCanvas(win.document.getElementById("qr"), url, { width:260 });
 }
@@ -391,5 +392,6 @@ async function paintHist(){
   });
 }
 </script>
+<script src="ocorrencias-ui.js"></script>
 </body>
 </html>

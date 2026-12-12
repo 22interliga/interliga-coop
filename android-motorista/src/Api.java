@@ -5,6 +5,7 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 final class Api {
     static final class Reject extends Exception {
@@ -23,6 +24,13 @@ final class Api {
         return texto.trim().replaceFirst("/$", "");
     }
     static JSONObject call(String base, String path, String token, JSONObject data) throws Exception {
+        String result=request(base,path,token,data);
+        return result.equals("null") ? null : new JSONObject(result);
+    }
+    static JSONArray list(String base,String path,String token) throws Exception {
+        return new JSONArray(request(base,path,token,null));
+    }
+    private static String request(String base, String path, String token, JSONObject data) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) URI.create(base + path).toURL().openConnection();
         conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(4500);
@@ -43,7 +51,7 @@ final class Api {
                     try { message = new JSONObject(text).optString("error", message); } catch (Exception ignored) {}
                     throw new Reject(status, message);
                 }
-                return text.equals("null") ? null : new JSONObject(text);
+                return text;
             }
         } finally { conn.disconnect(); }
     }

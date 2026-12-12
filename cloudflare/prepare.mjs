@@ -16,6 +16,7 @@ mkdirSync(assets, { recursive: true });
 const copiarDireto = [
   'styles.css', 'acesso.css', 'acesso.js', 'config.js', 'db.js', 'app.js', 'mapa.js',
   'modalidade.js', 'penalidades.js', 'simulador.js', 'telemetria.js',
+  'ocorrencias-ui.js',
   'index.html', 'cadastros.html', 'cobrancas.html', 'financeiro.html',
   'isolamento.html', 'simulacao-comercial.html', 'viagem.html',
   'manifest.json', 'icon.svg', 'marca-interliga.webp', 'transporte-coop.webp',
@@ -101,6 +102,7 @@ patch('proprietario.html', [[
           <div class="field"><label>Motorista</label><select class="input" name="driver">
             <option value="motorista">motorista</option><option value="motorista02">motorista02</option><option value="motorista03">motorista03</option>
           </select></div>
+          <div class="field"><label>Sentido <select class="input" name="direction" required><option value="ida">Ida</option><option value="volta">Volta</option></select></label></div>
           <div class="field"><label>Duração (horas, até 8)</label><input class="input" name="horas" type="number" min="1" max="8" value="4" required></div>
           <button class="btn primary mt">Autorizar turno real</button>
         </form>
@@ -136,7 +138,7 @@ async function montarTurnosReais(){
     const start = Date.now();
     const status = document.getElementById("gpsRealTurnoStatus");
     try{
-      await GPSReal.autorizarTurno({ vehicle:f.get("vehicle"), driver:f.get("driver"), start, end: start+horas*3600000 });
+      await GPSReal.autorizarTurno({ vehicle:f.get("vehicle"), driver:f.get("driver"), direction:f.get("direction"), start, end: start+horas*3600000 });
       status.textContent = "Turno real autorizado — já visível para o motorista e para o APK.";
       await atualizarLista();
     }catch(err){ status.textContent = err.message; }

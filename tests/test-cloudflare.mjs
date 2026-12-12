@@ -9,6 +9,7 @@ function fixture(t){
   const db=new DatabaseSync(':memory:');
   t.after(()=>db.close());
   db.exec(readFileSync(new URL('../cloudflare/migrations/0001_piloto.sql',import.meta.url),'utf8'));
+  db.exec(readFileSync(new URL('../cloudflare/migrations/0002_ocorrencias.sql',import.meta.url),'utf8'));
   const dbAdapter={
     prepare(sql){return {bind(...args){return {
       first:async()=>db.prepare(sql).get(...args)||null,
@@ -31,7 +32,7 @@ function fixture(t){
       : new Response('não encontrado',{status:404})}};
   const password='ef'.repeat(24);
   db.exec("INSERT INTO tenants VALUES('a'),('b')");
-  for(const [name,tenant,role] of [['dono','a','proprietario'],['mot','a','motorista'],['ops','a','operacao'],['tv','a','tv'],['outro','b','tv']]){
+  for(const [name,tenant,role] of [['dono','a','proprietario'],['mot','a','motorista'],['peer','a','motorista'],['ops','a','operacao'],['fiscal','a','fiscal'],['tv','a','tv'],['outro','b','tv']]){
     const digest=createHash('sha256').update(name+'\0'+password).digest('hex');
     db.prepare('INSERT INTO users VALUES(?,?,?,?)').run(name,tenant,role,digest);
   }
@@ -65,6 +66,38 @@ test('Worker: inicia turno, recebe GPS, limita acesso e encerra pelo backend',as
   assert.equal((await f.req('/turnos/encerrar',owner,{id:shift.id})).status,200);
   assert.equal((await (await f.req('/turno/status?id='+shift.id,driver)).json()).active,false);
   assert.equal((await f.req('/gps',driver,{...point,id:randomUUID()})).status,403);
+});
+
+test('ocorrências: reenvio único, mesmo trecho, resolução auditada e isolamento',async t=>{
+  const f=fixture(t);
+  f.db.exec("INSERT INTO vehicles(tenant,id,owner,slot) VALUES('a','002','dono',2)");
+  const [owner,driver,peer,fiscal,other]=await Promise.all(['dono','mot','peer','fiscal','outro'].map(f.login));
+  const base={start:f.now()-1000,end:f.now()+120000,direction:'ida'};
+  const s=(await (await f.req('/turnos',owner,{...base,vehicle:'001',driver:'mot'})).json()).id;
+  const p=(await (await f.req('/turnos',owner,{...base,vehicle:'002',driver:'peer'})).json()).id;
+  const coords={lat:-12,lon:-38,accuracy:4,captured:f.now()};
+  await f.req('/gps',peer,{...coords,id:randomUUID(),shift:p});
+  const data={...coords,id:randomUUID(),shift:s,kind:'congestionamento',note:'Trânsito parado'};
+  assert.equal((await f.req('/ocorrencias',driver,data)).status,201);
+  assert.equal((await (await f.req('/ocorrencias',driver,data)).json()).duplicate,true);
+  assert.deepEqual(await (await f.req('/ocorrencias',other)).json(),[]);
+  const alert=(await (await f.req('/ocorrencias',peer)).json())[0];
+  assert.equal(alert.compartilhada,true);
+  assert.equal(alert.lat,undefined);
+  assert.equal((await f.req('/ocorrencias/confirmar',driver,{id:data.id})).status,403);
+  assert.equal((await f.req('/ocorrencias/confirmar',peer,{id:data.id})).status,200);
+  assert.equal((await (await f.req('/ocorrencias/confirmar',peer,{id:data.id})).json()).duplicate,true);
+  const check=(await (await f.req('/ocorrencias?veiculo=001&sentido=ida',fiscal)).json())[0];
+  assert.equal(check.confirmations,1);
+  assert.equal(check.review,1);
+  f.advance(60000);
+  const end={id:data.id,key:randomUUID(),note:'Trânsito normalizado'};
+  assert.equal((await f.req('/ocorrencias/normalizar',fiscal,end)).status,200);
+  assert.equal((await (await f.req('/ocorrencias/normalizar',fiscal,end)).json()).duplicate,true);
+  const resolved=(await (await f.req('/ocorrencias',fiscal)).json())[0];
+  assert.equal(resolved.resolved-resolved.captured,60000);
+  assert.equal(resolved.resolvedBy,'fiscal');
+  assert.equal(resolved.review,1);
 });
 
 test('Worker: teto de três slots e 3.000 amostras únicas por veículo/dia, retenção e interface isolada',async t=>{

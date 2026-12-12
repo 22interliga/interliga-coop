@@ -112,6 +112,9 @@
     map._coopFrota=estado;
     adicionarBusca(map);
     map.on("moveend zoomend resize",()=>desenhar(map));
+    const redesenhar=()=>desenhar(map);
+    document.addEventListener("coop-ocorrencias-atualizadas",redesenhar);
+    map.on("unload",()=>document.removeEventListener("coop-ocorrencias-atualizadas",redesenhar));
     if(!estado.real&&window.DB){
       Promise.all([DB.all("veiculos"),DB.all("pessoas"),DB.all("sessoesCondutor")]).then(([veiculos,pessoas,sessoes])=>{
         const nomes=new Map(pessoas.map(p=>[p.id,p.nome]));
@@ -165,6 +168,7 @@
     bloco.append(titulo);
     const itens=[
       ["Situação",situacao[0]],["Motorista",pos.motorista || "Não informado"],
+      ["Ocorrência",window.OcorrenciasMapa?.porVeiculo(pos.prefixo,pos.origem)?.rotulo],
       ["Placa",pos.placa],["Sentido",pos.sentido],["Atraso",pos.atrasoMin>0?Math.round(pos.atrasoMin)+" min":null],
       ["Velocidade",Number.isFinite(pos.velocidadeKmh)?Math.round(pos.velocidadeKmh)+" km/h":null],
       ["Atualização",pos.atualizadaEm?new Date(pos.atualizadaEm).toLocaleTimeString("pt-BR"):null],
@@ -205,12 +209,19 @@
       const {pos,x,y}=pixels[i],d=layout[i], ancora=[pos.lat,pos.lng];
       const destino=map.containerPointToLatLng([d.x,d.y]);
       const situacao=SITUACOES[pos.status]||["Situação não informada","#475569"];
-      const estilo=pos.prefixo+"|"+pos.status+"|"+pos.origem;
+      const ocorrencia=window.OcorrenciasMapa?.porVeiculo(pos.prefixo,pos.origem);
+      const estilo=pos.prefixo+"|"+pos.status+"|"+pos.origem+"|"+(ocorrencia?.rotulo||"");
       // O ícone recebe texto via DOM, inclusive prefixos cadastrados manualmente.
       const criarIcone=()=>{
         const label=document.createElement("span");
         label.textContent=pos.prefixo;
-        label.style.backgroundColor=situacao[1];
+        label.style.backgroundColor=ocorrencia?.cor||situacao[1];
+        if(ocorrencia){
+          const simbolo=document.createElement("i");
+          simbolo.textContent=ocorrencia.simbolo;
+          simbolo.className="coop-ocorrencia-simbolo";
+          label.append(simbolo);
+        }
         if(pos.origem==="gps")label.classList.add("coop-veiculo-gps");
         return L.divIcon({className:"coop-veiculo",html:label,iconSize:[d.w,d.h],iconAnchor:[d.w/2,d.h/2],popupAnchor:[0,-d.h/2]});
       };

@@ -34,6 +34,22 @@ public final class Motorista extends Activity {
         Button parar=new Button(this);parar.setText("Parar transmissão");box.addView(parar);parar.setOnClickListener(v->{
             stopService(new Intent(this,Rastreador.class));mostrar("Transmissão solicitada para parar.",false);
         });
+        TextView cuidado=new TextView(this);cuidado.setText("Ocorrências · use os botões somente quando estiver parado em segurança.");box.addView(cuidado);
+        EditText nota=new EditText(this);nota.setHint("Observação complementar (opcional)");
+        nota.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(240)});box.addView(nota);
+        String[][] acoes={{"Carro quebrou","quebra"},{"Congestionamento","congestionamento"},
+            {"Acidente na via","acidente"},{"Outra ocorrência","outra"},
+            {"Informar normalização da ocorrência","normalizar"},{"Confirmar congestionamento do trecho","confirmar"}};
+        for(String[] acao:acoes){
+            Button b=new Button(this);b.setText(acao[0]);b.setMinHeight((int)(51*getResources().getDisplayMetrics().density));box.addView(b);
+            b.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle(acao[0])
+                .setMessage("Confirme apenas se estiver parado em segurança.")
+                .setNegativeButton("Cancelar",null).setPositiveButton("Confirmar",(dlg,w)->{
+                    if(Rastreador.registrar(acao[1],nota.getText().toString(),msg->runOnUiThread(()->mostrar(msg,false)))){
+                        nota.setText("");
+                    }else mostrar("Inicie a transmissão no seu turno antes de informar uma ocorrência.",true);
+                }).show());
+        }
     }
     // O relato "a senha é apagada e o app não avança nem mostra erro" batia
     // com o teclado virtual cobrindo a mensagem de estado (que fica ACIMA
@@ -83,6 +99,7 @@ public final class Motorista extends Activity {
                         if(isFinishing())throw new IllegalStateException("Volte à tela do aplicativo para iniciar.");
                         Intent i=new Intent(this,Rastreador.class);
                         i.putExtra("base",endpoint).putExtra("token",token).putExtra("turno",turno.toString()).putExtra("exp",login.optLong("exp"));
+                        i.putExtra("user",nome);
                         startForegroundService(i);
                         mostrar("Coleta iniciada para o veículo "+turno.optString("vehicle","")+". A notificação mostra o estado do GPS.",false);
                     }catch(Exception e){mostrar(String.valueOf(e.getMessage()),true);}

@@ -15,7 +15,7 @@ $base = Join-Path $stage 'base.apk'
 $aligned = Join-Path $stage 'aligned.apk'
 $key = Join-Path $stage 'homologacao.jks'
 & "$tools/aapt2.exe" compile --dir "$PSScriptRoot/res" -o $res
-& "$tools/aapt2.exe" link -I $jar --manifest "$PSScriptRoot/AndroidManifest.xml" --version-code 4 --version-name '0.2.2-homologacao' -o $base $res
+& "$tools/aapt2.exe" link -I $jar --manifest "$PSScriptRoot/AndroidManifest.xml" --version-code 5 --version-name '0.3.0-homologacao' -o $base $res
 $sources = (Get-ChildItem "$PSScriptRoot/src" -Filter '*.java').FullName
 & javac -encoding UTF-8 --release 11 -classpath $jar -d $classes @sources
 $compiled = (Get-ChildItem $classes -Recurse -Filter '*.class').FullName

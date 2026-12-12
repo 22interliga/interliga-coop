@@ -1,3 +1,5 @@
+import { ocorrencias } from './ocorrencias.mjs';
+
 const dayMs = 86400000;
 const utcDay = t => new Date(t).toISOString().slice(0,10);
 const hex = bytes => Array.from(new Uint8Array(bytes), n=>n.toString(16).padStart(2,'0')).join('');
@@ -78,6 +80,8 @@ export async function route(request,env,now=Date.now()){
   if(!(await env.API_LIMIT.limit({key:digest})).success)return error('Frequência máxima excedida. Tente novamente.',429);
   const u=await query('SELECT u.name,u.tenant,u.role FROM sessions s JOIN users u ON u.name=s.name WHERE s.digest=? AND s.expiry>?',digest,now).first();
   if(!u)return error('Sessão inválida ou vencida.',401);
+  if(['/ocorrencias','/ocorrencias/normalizar','/ocorrencias/confirmar'].includes(path))
+    return ocorrencias({path,method,url,u,query,now,input:()=>input(request),json,error});
   if(path==='/logout'&&method==='POST'){
     await query('DELETE FROM sessions WHERE digest=?',digest).run();return json({ok:true});
   }
@@ -169,6 +173,8 @@ export async function purge(env,now=Date.now()){
     env.DB.prepare('DELETE FROM sessions WHERE expiry<?').bind(now),
     env.DB.prepare('DELETE FROM budget WHERE utcDay<?').bind(utcDay(now-7*dayMs)),
   ]);
+  await env.DB.prepare('UPDATE occurrences SET lat=NULL,lon=NULL,accuracy=NULL WHERE lat IS NOT NULL AND received<?')
+    .bind(now-retention(env)).run();
 }
 
 export default {

@@ -321,3 +321,15 @@ h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
 .coop-mapa-busca output{grid-column:1/-1;font-size:12px}
 .coop-mapa-busca output:empty{display:none}
 .coop-mapa-fonte{display:inline-block;margin-top:4px;font-weight:800;color:#244876}
+.coop-ocorrencia-simbolo{position:absolute;right:-5px;top:-7px;background:#161f36;color:#fff;border:1px solid #fff;
+  width:17px;height:17px;display:grid;place-items:center;border-radius:50%;font:800 11px/1 var(--font)}
+.coop-ocorrencias{position:fixed;bottom:14px;left:14px;z-index:950;max-width:calc(100vw - 28px);
+  color:#132b4b;background:#fff;border:1px solid #b4c8e0;border-radius:10px;box-shadow:0 3px 18px #15243b44}
+.coop-ocorrencias summary{cursor:pointer;padding:10px 14px;font-weight:800;background:#153955;color:#fff;border-radius:9px}
+.coop-ocorrencias-painel{width:min(590px,calc(100vw - 30px));max-height:min(570px,65dvh);overflow:auto;padding:12px}
+.coop-ocorrencias form,.coop-ocorrencias [data-botoes]{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:8px 0}
+.coop-ocorrencias form label{max-width:138px;font-size:.8rem}
+.coop-ocorrencias .input{min-width:0;width:100%}
+.coop-ocorrencia-item{border-left:4px solid;padding:8px 10px;margin:8px 0;background:#edf3fa}
+.coop-ocorrencia-item p{margin:4px 0}
+.coop-ocorrencias [data-avisos]{color:#992334;font-weight:750}

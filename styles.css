@@ -124,7 +124,10 @@ h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
 .card .card-h{padding:14px 16px;border-bottom:1px solid var(--hair);
   display:flex;align-items:center;justify-content:space-between;gap:10px}
 .card .card-h h3{font-size:15px;font-weight:700}
-.card .card-b{padding:16px}
+/* Tabelas largas (ex.: frota com 10 colunas) não cabem na tela de um celular;
+   sem isto o card inteiro "empurra" a página e causa rolagem horizontal no
+   corpo todo (CMD005-B). O scroll fica contido no próprio card. */
+.card .card-b{padding:16px;overflow-x:auto}
 .stat{padding:16px}
 .stat .k{font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
 .stat .v{font-size:32px;font-weight:800;margin-top:4px;letter-spacing:-1px}

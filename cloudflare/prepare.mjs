@@ -148,8 +148,26 @@ async function montarTurnosReais(){
 ]]);
 
 patch('motorista.html', [[
+  '<link rel="stylesheet" href="styles.css">',
+  '<link rel="stylesheet" href="styles.css">\n<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">',
+], [
+  '<script src="app.js"></script>\n<script src="penalidades.js"></script>',
+  '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>\n<script src="mapa.js"></script>\n<script src="app.js"></script>\n<script src="penalidades.js"></script>',
+], [
   '<div class="banner">Demonstração com posições simuladas. GPS do motorista pendente.</div>',
   '<div class="banner" id="bannerMotorista">Demonstração com posições simuladas. GPS do motorista pendente.</div>',
+], [
+  '<div class="card mb" id="conducaoCard"></div>',
+  `<div class="card mb" id="conducaoCard"></div>
+  <div class="card mb" id="mapaMotoristaCard" hidden>
+    <div class="card-h"><h3>Meu veículo agora</h3><span class="chip go"><i></i>GPS real</span></div>
+    <div class="card-b">
+      <div id="mapaMotorista" style="height:220px;border-radius:10px;overflow:hidden"></div>
+      <div class="list-row mt"><span>Veículo</span><b id="mapaMotoristaPrefixo">—</b></div>
+      <div class="list-row"><span>Sinal GPS</span><b id="mapaMotoristaGps">Aguardando transmissão do aplicativo…</b></div>
+      <div class="list-row"><span>Tempo de turno</span><b id="mapaMotoristaTempo">—</b></div>
+    </div>
+  </div>`,
 ], [
   'boot("motorista.html", async ()=>{\n  const user = getUser();',
   `boot("motorista.html", async ()=>{
@@ -157,8 +175,9 @@ patch('motorista.html', [[
   if(window.GPSReal?.ativo()){
     document.getElementById("bannerMotorista").textContent = "Acesso institucional · piloto GPS real. Use o aplicativo Android Interliga Coop Motorista para transmitir sua posição durante o turno autorizado.";
     ["#motTabs","#hoje","#semana","#penalidades"].forEach(sel=>{ const el=$(sel); if(el) el.style.display="none"; });
+    let turno=null;
     try{
-      const turno = await GPSReal.chamar("/turno");
+      turno = await GPSReal.chamar("/turno");
       $("#conducaoCard").innerHTML = turno
         ? \`<div class="card-h"><h3>Meu turno (GPS real)</h3><span class="chip go"><i></i>Autorizado</span></div>
            <div class="card-b">
@@ -169,6 +188,32 @@ patch('motorista.html', [[
            </div>\`
         : \`<div class="card-h"><h3>Meu turno (GPS real)</h3></div><div class="card-b table-empty">Nenhum turno autorizado agora. Fale com o proprietário.</div>\`;
     }catch(e){ $("#conducaoCard").innerHTML = '<div class="card-b table-empty">Não foi possível consultar o turno real agora.</div>'; }
+    if(turno){
+      $("#mapaMotoristaCard").hidden = false;
+      $("#mapaMotoristaPrefixo").textContent = turno.vehicle;
+      try{
+        const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
+        const mapaMotorista = Mapa.criar("mapaMotorista", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);
+        GPSReal.acompanhar(mapaMotorista);
+      }catch(e){ /* mapa é um complemento visual — a condução não depende dele */ }
+      const atualizarPainel = async () => {
+        try{
+          const { posicoes } = await GPSReal.obterPosicoes();
+          const p = posicoes[turno.vehicle];
+          $("#mapaMotoristaGps").textContent = !p ? "Sem sinal — inicie a transmissão no aplicativo Android."
+            : p.fresh ? "Sinal atual" + (p.velocidadeKmh!=null ? (" · "+p.velocidadeKmh+" km/h") : "")
+            : "Última posição conhecida (sinal perdido)";
+        }catch(e){ $("#mapaMotoristaGps").textContent = "Não foi possível consultar o GPS agora."; }
+      };
+      atualizarPainel();
+      setInterval(atualizarPainel, 15000);
+      const atualizarTempo = () => {
+        const min = Math.max(0, Math.floor((Date.now()-turno.start)/60000));
+        $("#mapaMotoristaTempo").textContent = Math.floor(min/60)+"h "+String(min%60).padStart(2,"0")+"min de turno autorizado";
+      };
+      atualizarTempo();
+      setInterval(atualizarTempo, 30000);
+    }
     return;
   }`,
 ], [

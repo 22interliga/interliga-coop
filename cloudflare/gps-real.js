@@ -49,33 +49,41 @@
   let alca = null;
   function parar(){ if(alca){ clearInterval(alca); alca = null; } }
 
+  // Extraído de acompanhar() para ser reaproveitado por telas que precisam
+  // só dos dados (sem desenhar no mapa), como o painel "Meu veículo agora"
+  // do motorista — evita duplicar a lógica de status/velocidade/frescor.
+  async function obterPosicoes(){
+    const frota = await chamar("/frota");
+    const posicoes = {};
+    const agora = Date.now();
+    for(const linha of frota){
+      if(!linha.position) continue;
+      posicoes[linha.vehicle] = {
+        veiculoId: linha.vehicle, lat: linha.position.lat, lng: linha.position.lon,
+        status: linha.status,
+        atrasoMin: (linha.status==="atrasado" && linha.expected) ? Math.max(0, Math.round((agora-linha.expected)/60000)) : 0,
+        velocidadeKmh: linha.position.fresh && linha.position.accuracy<=50 && linha.position.speed!=null ? Math.round(linha.position.speed*3.6) : null,
+        motorista: linha.driver, sentido: linha.direction, atualizadaEm: linha.position.captured,
+        fresh: linha.position.fresh,
+        prefixo: linha.vehicle, origem: "gps",
+      };
+    }
+    return { frota, posicoes };
+  }
+
   async function acompanhar(map, listaId){
     parar();
     if(!ativo() || !map) return;
     let anteriores={};
     const atualizar = async () => {
       if(!ativo()){window.Mapa?.atualizarFrota(map,{});parar();return;}
-      let frota;
-      try{ frota = await chamar("/frota"); }
+      let frota, posicoes;
+      try{ ({frota,posicoes} = await obterPosicoes()); }
       catch(e){
         window.Mapa?.atualizarFrota(map,Object.fromEntries(Object.entries(anteriores).map(([id,p])=>[
           id,{...p,fresh:false,velocidadeKmh:null,status:"sem-sinal"},
         ])));
         return;
-      }
-      const posicoes = {};
-      const agora = Date.now();
-      for(const linha of frota){
-        if(!linha.position) continue;
-        posicoes[linha.vehicle] = {
-          veiculoId: linha.vehicle, lat: linha.position.lat, lng: linha.position.lon,
-          status: linha.status,
-          atrasoMin: (linha.status==="atrasado" && linha.expected) ? Math.max(0, Math.round((agora-linha.expected)/60000)) : 0,
-          velocidadeKmh: linha.position.fresh && linha.position.accuracy<=50 && linha.position.speed!=null ? Math.round(linha.position.speed*3.6) : null,
-          motorista: linha.driver, sentido: linha.direction, atualizadaEm: linha.position.captured,
-          fresh: linha.position.fresh,
-          prefixo: linha.vehicle, origem: "gps",
-        };
       }
       anteriores=posicoes;
       window.Mapa?.atualizarFrota(map, posicoes);
@@ -124,5 +132,5 @@
   }
   rotular();
 
-  window.GPSReal = { ativo, papel, login, sair, acompanhar, parar, autorizarTurno, encerrarTurno, chamar, token };
+  window.GPSReal = { ativo, papel, login, sair, acompanhar, parar, autorizarTurno, encerrarTurno, chamar, token, obterPosicoes };
 })();

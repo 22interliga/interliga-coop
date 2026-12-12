@@ -27,7 +27,16 @@ public final class Motorista extends Activity {
         TextView marca=new TextView(this);marca.setText("Interliga Coop Motorista");marca.setTextSize(26);marca.setTextColor(Color.rgb(14,48,96));box.addView(marca);
         estado=new TextView(this);estado.setTextSize(15);estado.setPadding(0,spacing/2,0,spacing/2);
         estado.setText("Homologação de GPS real. Use somente durante o turno autorizado.");box.addView(estado);
-        host=new EditText(this);host.setHint("Endereço do servidor");host.setText("https://interliga-coop-piloto-gps.interliga2026a.workers.dev");box.addView(host);
+        host=new EditText(this);host.setHint("Endereço do servidor");host.setText("https://interliga-coop-piloto-gps.interliga2026a.workers.dev");
+        host.setVisibility(android.view.View.GONE);box.addView(host);
+        // O endereço do Worker é um detalhe técnico sem utilidade para o
+        // motorista no uso normal (sempre o mesmo, já preenchido) — fica
+        // escondido atrás deste link discreto, só para suporte/depuração.
+        TextView avancado=new TextView(this);avancado.setText("Configurações avançadas");
+        avancado.setTextColor(Color.rgb(90,100,120));avancado.setTextSize(12);
+        avancado.setPadding(0,0,0,spacing/2);
+        avancado.setOnClickListener(v->host.setVisibility(host.getVisibility()==android.view.View.GONE?android.view.View.VISIBLE:android.view.View.GONE));
+        box.addView(avancado);
         user=new EditText(this);user.setHint("Usuário individual");user.setSingleLine();box.addView(user);
         senha=new EditText(this);senha.setHint("Senha");senha.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);box.addView(senha);
         iniciar=new Button(this);iniciar.setText("Iniciar transmissão GPS");box.addView(iniciar);iniciar.setOnClickListener(v->permissao());

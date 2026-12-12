@@ -48,7 +48,8 @@
       o.start();o.stop(audio.currentTime+.22);
     }
     q("[data-audio]").onclick=async e=>{
-      try{audio ||= new AudioContext();await audio.resume();e.currentTarget.textContent="Som ativado";bip();}
+      const botao=e.currentTarget;
+      try{audio ||= new AudioContext();await audio.resume();botao.textContent="Som ativado";bip();}
       catch{aviso.textContent="Som indisponível neste navegador.";}
     };
     function render(rows){
@@ -97,9 +98,14 @@
         const f=new FormData(form),de=f.get("de")?+new Date(f.get("de")+"T00:00:00"):Date.now()-7*86400000;
         const ate=f.get("ate")?+new Date(f.get("ate")+"T00:00:00")+86400000:Date.now()+1;
         const prefixo=f.get("veiculo").trim(),sentido=f.get("sentido");
-        const rows=real?await GPSReal.chamar("/ocorrencias?de="+Math.min(de,Date.now()-86400000))
+        const rows=real?await GPSReal.chamar("/ocorrencias")
           :ler().sort((a,b)=>b.captured-a.captured);
-        filtradas=rows.filter(o=>o.captured>=de&&o.captured<ate&&(!prefixo||o.vehicle===prefixo)&&(!sentido||o.direction===sentido));
+        if(real&&(f.get("de")||f.get("ate")||prefixo||sentido)){
+          const params=new URLSearchParams({de:String(de),ate:String(ate),veiculo:prefixo,sentido});
+          filtradas=await GPSReal.chamar("/ocorrencias?"+params);
+        }else{
+          filtradas=rows.filter(o=>o.captured>=de&&o.captured<ate&&(!prefixo||o.vehicle===prefixo)&&(!sentido||o.direction===sentido));
+        }
         render(rows);
       }catch(e){aviso.textContent=e.message;}
       finally{executando=false;}

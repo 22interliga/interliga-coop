@@ -134,22 +134,31 @@
   }
 
   async function tick(dateStr){
-    const [fila, rota, veiculos] = await Promise.all([
+    const [fila, rota, veiculos, pessoas, sessoes] = await Promise.all([
       FILA.get(dateStr).then(f => f.length ? f : FILA.build(dateStr, ROTA_PADRAO)),
       DB.get("rotas", COOP.ROTA_PADRAO),
       DB.all("veiculos"),
+      DB.all("pessoas"),
+      DB.all("sessoesCondutor"),
     ]);
     if(!rota) return {};
     const coords = (rota.paradas||[]).slice().sort((a,b)=>a.ordem-b.ordem);
     const agora = Date.now();
+    const nomes=new Map(pessoas.map(p=>[p.id,p.nome]));
+    const condutores=new Map(sessoes.filter(s=>!s.encerradoEm).map(s=>[s.veiculoId,s.motoristaId]));
+    const elegiveis=new Set(fila.map(r=>r.veiculoId));
+    for(const id of Object.keys(cacheVisual))if(!elegiveis.has(id))delete cacheVisual[id];
 
     for(const row of fila){
       const v = veiculos.find(x => x.id === row.veiculoId);
-      if(!v || v.situacao !== "Ativo") continue;
+      if(!v || v.situacao !== "Ativo"){delete cacheVisual[row.veiculoId];continue;}
 
       const coordenadas = row.sentido==="volta" ? [...coords].reverse() : coords;
       const pos = posicao(dateStr, row, coordenadas, agora);
-      cacheVisual[row.veiculoId] = { ...pos, veiculoId: row.veiculoId, prefixo: v.prefixo, atualizadaEm: agora };
+      cacheVisual[row.veiculoId] = { ...pos, veiculoId: row.veiculoId, prefixo: v.prefixo, atualizadaEm: agora,
+        origem:"simulacao",motorista:nomes.get(condutores.get(v.id)||v.motoristaId),placa:v.placa,
+        sentido:row.sentido==="volta"?"Volta":"Ida",
+        status:v.demoSemSinal&&pos.atrasoMin>0?"sem-sinal":row.liberacao&&!row.paradas[0].real&&pos.status==="aguardando"?"liberada":pos.status };
 
       const proxima = proximaGravacao[row.veiculoId] || 0;
       if(agora < proxima) continue;

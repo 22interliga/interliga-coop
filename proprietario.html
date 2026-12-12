@@ -231,6 +231,7 @@ async function initMapaProp(){
   if(mapaProp) return;
   const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
   mapaProp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);
+  Mapa.configurarFiltro(mapaProp,MEUS_VEICULOS);
   const date = T.today();
   await FILA.build(date, ROTA_PADRAO);
   Simulador.start(date, posicoes => Mapa.atualizarFrota(mapaProp, posicoes, MEUS_VEICULOS));

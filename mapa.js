@@ -5,7 +5,46 @@
    sempre visível (nunca escondido).
    ============================================================ */
 (function(){
-  const CORES = { "em-viagem":"#17a673", aguardando:"#d98a00", finalizado:"#6b7683" };
+  const SITUACOES = {
+    "em-viagem":["Em viagem","#126041"],"em-movimento":["Em movimento","#126041"],
+    parado:["Parado","#274785"],aguardando:["Aguardando saída","#905401"],liberada:["Saída liberada","#176779"],
+    atrasado:["Atrasado","#a52033"],"sem-sinal":["Sem sinal","#59436d"],
+    indisponivel:["Indisponível","#704222"],"fora-de-turno":["Fora de turno","#475569"],
+    finalizado:["Viagem concluída","#334155"],retornando:["Retornando","#3e4b86"],
+    "velocidade-indisponivel":["Velocidade indisponível","#554484"],
+  };
+  const normalizar = s => String(s ?? "").trim().toUpperCase();
+
+  // Desloca apenas os rótulos em pixels. A posição armazenada continua no
+  // ponto original e a linha fina mostra a âncora no terminal.
+  function distribuir(pontos, largura, altura, reservas=[]){
+    const caixas=reservas.map(p=>({x:p.x,y:p.y,w:30,h:30}));
+    return pontos.map(p=>{
+      const w=Math.max(40,String(p.prefixo).length*8+18), h=30;
+      const dentro=(x,y)=>x>=w/2+4&&x<=largura-w/2-4&&y>=h/2+4&&y<=altura-h/2-4;
+      const cabe=(x,y)=>dentro(x,y)&&!caixas.some(b=>Math.abs(b.x-x)<(b.w+w)/2+3&&Math.abs(b.y-y)<(b.h+h)/2+3);
+      const x0=Math.max(w/2+4,Math.min(largura-w/2-4,p.x));
+      const y0=Math.max(h/2+4,Math.min(altura-h/2-4,p.y));
+      let escolhido;
+      for(let r=0;r<=12&&!escolhido;r++){
+        for(let j=-r;j<=r&&!escolhido;j++){
+          for(let i=-r;i<=r&&!escolhido;i++){
+            if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;
+            const x=x0+i*(w+3),y=y0+j*(h+3);
+            if(cabe(x,y))escolhido={x,y};
+          }
+        }
+      }
+      if(!escolhido){
+        for(let y=h/2+4;y<=altura-h/2-4&&!escolhido;y+=h+3)
+          for(let x=w/2+4;x<=largura-w/2-4&&!escolhido;x+=w+3)
+            if(cabe(x,y))escolhido={x,y};
+      }
+      if(!escolhido)return {x:p.x,y:p.y,w,h};
+      caixas.push({...escolhido,w,h});
+      return {...escolhido,w,h};
+    });
+  }
 
   // CMD003 seção 02 — "percurso viário configurável, sem representar linhas
   // retas como trajeto real": antes a linha do mapa ligava as paradas em
@@ -53,52 +92,169 @@
     const pontos = tracarPercurso(paradas, tracado);
     L.polyline(pontos, { color:"#2a3f86", weight:4, opacity:.6, dashArray:"6 6", smoothFactor:1 }).addTo(map);
 
-    paradas.forEach((p,i) => {
-      const letra = String.fromCharCode(65+i); // A, B, C...
-      L.marker([p.lat,p.lng], {
-        icon: L.divIcon({ className:"", html:`<div style="background:#1a2547;color:#fff;border-radius:50%;width:26px;height:26px;
-          display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)">${letra}</div>` })
-      }).addTo(map).bindPopup(`<b>${letra} · ${p.nome}</b>`);
+    const indices=[window.COOP?.PONTO_A_INDEX??0,window.COOP?.PONTO_B_INDEX??Math.floor(paradas.length/2),window.COOP?.PONTO_C_INDEX??paradas.length-1];
+    const pontosControle=[];
+    indices.forEach((i,n) => {
+      const p=paradas[i];
+      if(!p||indices.indexOf(i)!==n)return;
+      const letra="ABC"[n];
+      const content=document.createElement("strong");
+      content.textContent=letra+" · "+p.nome;
+      const ll=[p.lat,p.lng];
+      pontosControle.push(ll);
+      L.marker(ll,{icon:L.divIcon({className:"coop-ponto",html:letra,iconSize:[30,30],iconAnchor:[15,15]})})
+        .addTo(map).bindPopup(content);
     });
 
     map.fitBounds(pontos, { padding:[30,30] });
-    map._coopMarkers = {};
+    const estado={marcadores:new Map(),posicoes:new Map(),base:new Map(),origem:paradas[0],
+      real:!!window.GPSReal?.ativo(),controle:pontosControle};
+    map._coopFrota=estado;
+    adicionarBusca(map);
+    map.on("moveend zoomend resize",()=>desenhar(map));
+    if(!estado.real&&window.DB){
+      Promise.all([DB.all("veiculos"),DB.all("pessoas"),DB.all("sessoesCondutor")]).then(([veiculos,pessoas,sessoes])=>{
+        const nomes=new Map(pessoas.map(p=>[p.id,p.nome]));
+        const condutores=new Map(sessoes.filter(s=>!s.encerradoEm).map(s=>[s.veiculoId,s.motoristaId]));
+        estado.base=new Map(veiculos.map(v=>[v.id,{
+          veiculoId:v.id,prefixo:v.prefixo,lat:estado.origem.lat,lng:estado.origem.lng,
+          status:v.situacao==="Ativo"?"aguardando":"indisponivel",situacao:v.situacao,
+          motorista:nomes.get(condutores.get(v.id)||v.motoristaId),placa:v.placa,origem:"simulacao",
+        }]));
+        desenhar(map);
+      }).catch(()=>{});
+    }
     return map;
   }
 
-  // CMD003 seção 01: emoji trocado por rótulo de texto simples — mapa.js é
-  // um módulo independente (sem acesso garantido ao icon()/SVG de app.js).
-  function chipTelemetria(origem){
-    return origem === "simulacao"
-      ? `<span style="background:#eef0f4;color:#5b6673;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700">SIMULAÇÃO</span>`
-      : `<span style="background:rgba(23,166,115,.12);color:#0d7a52;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700">GPS</span>`;
+  function adicionarBusca(map){
+    const controle=L.control({position:"topright"});
+    controle.onAdd=()=>{
+      const form=document.createElement("form");
+      form.className="coop-mapa-busca";
+      const input=document.createElement("input");
+      input.type="search";input.placeholder="Prefixo";input.setAttribute("aria-label","Buscar veículo por prefixo");
+      const botao=document.createElement("button");
+      botao.type="submit";botao.textContent="Localizar";
+      const msg=document.createElement("output");
+      msg.setAttribute("aria-live","polite");
+      form.append(input,botao,msg);
+      form.onsubmit=e=>{
+        e.preventDefault();
+        const busca=normalizar(input.value);
+        const pos=map._coopFrota.visiveis?.find(p=>normalizar(p.prefixo)===busca ||
+          (/^\d+$/.test(busca)&&/^\d+$/.test(p.prefixo)&&Number(p.prefixo)===Number(busca)));
+        if(!pos){msg.textContent=busca?"Prefixo não localizado.":"Informe o prefixo.";return;}
+        const estado=map._coopFrota;
+        estado.foco=pos.veiculoId;msg.textContent="Veículo "+pos.prefixo+" localizado.";
+        map.setView([pos.lat,pos.lng],Math.max(map.getZoom(),15),{animate:false});
+        desenhar(map);
+        estado.marcadores.get(pos.veiculoId)?.marker.openPopup();
+      };
+      L.DomEvent.disableClickPropagation(form);
+      L.DomEvent.disableScrollPropagation(form);
+      return form;
+    };
+    controle.addTo(map);
   }
 
-  // posicoes: objeto {veiculoId: {lat,lng,status,prefixo,atrasoMin,velocidadeKmh,...}}
-  function atualizarFrota(map, posicoes, filtroIds){
-    Object.values(posicoes).forEach(pos => {
-      if(filtroIds && !filtroIds.includes(pos.veiculoId)) {
-        if(map._coopMarkers[pos.veiculoId]){ map.removeLayer(map._coopMarkers[pos.veiculoId]); delete map._coopMarkers[pos.veiculoId]; }
-        return;
-      }
-      const cor = CORES[pos.status] || "#6b7683";
-      const popup = `<b>${pos.prefixo||pos.veiculoId}</b><br>
-        ${pos.status==="em-viagem"?"Em viagem":pos.status==="aguardando"?"Aguardando saída":"Viagem finalizada"}
-        ${pos.atrasoMin>0?`<br><span style="color:#b52d2d;font-weight:700">${Math.round(pos.atrasoMin)}min de atraso</span>`:""}
-        <br>${Math.round(pos.velocidadeKmh||0)} km/h · ${chipTelemetria(pos.origem||"simulacao")}`;
-
-      let m = map._coopMarkers[pos.veiculoId];
-      if(!m){
-        m = L.circleMarker([pos.lat,pos.lng], { radius:9, color:"#fff", weight:2, fillColor:cor, fillOpacity:1 }).addTo(map);
-        m.bindPopup(popup);
-        map._coopMarkers[pos.veiculoId] = m;
-      } else {
-        m.setLatLng([pos.lat,pos.lng]);
-        m.setStyle({ fillColor:cor });
-        if(m.isPopupOpen()) m.setPopupContent(popup); else m.getPopup()?.setContent(popup);
-      }
-    });
+  function ficha(pos, situacao){
+    const bloco=document.createElement("div");
+    const titulo=document.createElement("strong");
+    titulo.textContent="Veículo "+pos.prefixo;
+    bloco.append(titulo);
+    const itens=[
+      ["Situação",situacao[0]],["Motorista",pos.motorista || "Não informado"],
+      ["Placa",pos.placa],["Sentido",pos.sentido],["Atraso",pos.atrasoMin>0?Math.round(pos.atrasoMin)+" min":null],
+      ["Velocidade",Number.isFinite(pos.velocidadeKmh)?Math.round(pos.velocidadeKmh)+" km/h":null],
+      ["Atualização",pos.atualizadaEm?new Date(pos.atualizadaEm).toLocaleTimeString("pt-BR"):null],
+    ];
+    for(const [rotulo,valor] of itens){
+      if(!valor)continue;
+      const linha=document.createElement("div");
+      linha.textContent=rotulo+": "+valor;bloco.append(linha);
+    }
+    const fonte=document.createElement("span");
+    fonte.className="coop-mapa-fonte";
+    fonte.textContent=pos.origem==="gps"?(pos.fresh===false?"GPS · última posição conhecida":"GPS REAL"):"SIMULAÇÃO";
+    bloco.append(fonte);
+    return bloco;
   }
 
-  window.Mapa = { criar, atualizarFrota };
+  function desenhar(map){
+    const estado=map._coopFrota;
+    const {x:largura,y:altura}=map.getSize();
+    if(largura<80||altura<80)return;
+    const fonte=new Map(estado.base);
+    for(const [id,pos] of estado.posicoes)fonte.set(id,{...fonte.get(id),...pos});
+    const filtro=estado.filtro;
+    const visiveis=[...fonte.values()].filter(p=>!filtro||filtro.has(p.veiculoId))
+      .sort((a,b)=>String(a.prefixo).localeCompare(String(b.prefixo),"pt-BR",{numeric:true}));
+    estado.visiveis=visiveis;
+    const pixels=visiveis.map(pos=>({pos,...map.latLngToContainerPoint([pos.lat,pos.lng])}))
+      .filter(p=>p.x>=-35&&p.y>=-35&&p.x<=largura+35&&p.y<=altura+35);
+    const reservas=estado.controle.map(ll=>map.latLngToContainerPoint(ll));
+    for(let x=largura-205;x<largura;x+=28)reservas.push({x,y:24},{x,y:51});
+    reservas.push({x:24,y:30},{x:24,y:58});
+    const layout=distribuir(pixels.map(p=>({x:p.x,y:p.y,prefixo:p.pos.prefixo})),largura,altura,reservas);
+    const manter=new Set(pixels.map(p=>p.pos.veiculoId));
+    for(const [id,{marker,linha}] of estado.marcadores){
+      if(!manter.has(id)){marker.remove();linha.remove();estado.marcadores.delete(id);}
+    }
+    for(let i=0;i<pixels.length;i++){
+      const {pos,x,y}=pixels[i],d=layout[i], ancora=[pos.lat,pos.lng];
+      const destino=map.containerPointToLatLng([d.x,d.y]);
+      const situacao=SITUACOES[pos.status]||["Situação não informada","#475569"];
+      const estilo=pos.prefixo+"|"+pos.status+"|"+pos.origem;
+      // O ícone recebe texto via DOM, inclusive prefixos cadastrados manualmente.
+      const criarIcone=()=>{
+        const label=document.createElement("span");
+        label.textContent=pos.prefixo;
+        label.style.backgroundColor=situacao[1];
+        if(pos.origem==="gps")label.classList.add("coop-veiculo-gps");
+        return L.divIcon({className:"coop-veiculo",html:label,iconSize:[d.w,d.h],iconAnchor:[d.w/2,d.h/2],popupAnchor:[0,-d.h/2]});
+      };
+      let item=estado.marcadores.get(pos.veiculoId);
+      if(!item){
+        const marker=L.marker(destino,{icon:criarIcone(),title:pos.prefixo+" · "+situacao[0],alt:"Veículo "+pos.prefixo})
+          .addTo(map).bindPopup(()=>ficha(item.pos,item.situacao));
+        const linha=L.polyline([], {color:"#435873",weight:1,opacity:.42,interactive:false}).addTo(map);
+        item={marker,linha,pos,situacao,estilo};estado.marcadores.set(pos.veiculoId,item);
+      }else{
+        item.marker.setLatLng(destino);
+        if(item.estilo!==estilo){item.marker.setIcon(criarIcone());item.estilo=estilo;}
+        item.pos=pos;item.situacao=situacao;
+        if(item.marker.isPopupOpen())item.marker.setPopupContent(ficha(pos,situacao));
+      }
+      item.marker.getElement()?.setAttribute("aria-label","Veículo "+pos.prefixo+" · "+situacao[0]);
+      item.marker.getElement()?.setAttribute("title",pos.prefixo+" · "+situacao[0]);
+      item.linha.setLatLngs(Math.hypot(x-d.x,y-d.y)>6?[ancora,destino]:[]);
+      item.marker.setZIndexOffset(estado.foco===pos.veiculoId?1000:0);
+    }
+  }
+
+  function configurarFiltro(map,ids){
+    if(map._coopFrota.real)return;
+    map._coopFrota.filtro=ids?new Set(ids):null;
+    desenhar(map);
+  }
+
+  function atualizarFrota(map,posicoes,filtroIds){
+    if(!map?._coopFrota)return;
+    const estado=map._coopFrota;
+    if(filtroIds&&!estado.real)estado.filtro=new Set(filtroIds);
+    const todos=Object.values(posicoes||{});
+    const dados=todos.filter(p=>estado.real?p.origem==="gps":p.origem!=="gps");
+    if(todos.length&&!dados.length)return;
+    estado.posicoes=new Map(dados.filter(p=>p.prefixo!=null && p.prefixo!=="" && Number.isFinite(p.lat)&&Number.isFinite(p.lng))
+      .map(p=>[p.veiculoId,{...p,origem:estado.real?"gps":"simulacao",
+        status:!estado.real&&p.atrasoMin>0&&p.status==="em-viagem"?"atrasado":p.status}]));
+    if(estado.real&&!estado.enquadrou&&estado.posicoes.size){
+      estado.enquadrou=true;
+      map.fitBounds([...estado.posicoes.values()].map(p=>[p.lat,p.lng]),{padding:[48,48],maxZoom:16});
+    }
+    desenhar(map);
+  }
+
+  window.Mapa = { criar, atualizarFrota, configurarFiltro, distribuir };
 })();

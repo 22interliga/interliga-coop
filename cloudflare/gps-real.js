@@ -16,11 +16,6 @@
     motorista:"motorista.html", proprietario:"proprietario.html", fiscal:"fiscal.html",
     operacao:"operacao.html", presidente:"presidente.html", tv:"painel-tv.html",
   };
-  const STATUS_MAPA = {
-    "em-movimento":"em-viagem", parado:"em-viagem", atrasado:"em-viagem", "velocidade-indisponivel":"em-viagem",
-    "sem-sinal":"aguardando",
-    "fora-de-turno":"finalizado", indisponivel:"finalizado",
-  };
 
   function sessao(){ try{ return JSON.parse(sessionStorage.getItem(KEY)) || null; }catch(e){ return null; } }
   function ativo(){ const s = sessao(); return !!(s && s.exp > Date.now()); }
@@ -57,22 +52,32 @@
   async function acompanhar(map, listaId){
     parar();
     if(!ativo() || !map) return;
+    let anteriores={};
     const atualizar = async () => {
+      if(!ativo()){window.Mapa?.atualizarFrota(map,{});parar();return;}
       let frota;
       try{ frota = await chamar("/frota"); }
-      catch(e){ return; } // próxima tentativa no próximo ciclo — nunca derruba o resto da tela
+      catch(e){
+        window.Mapa?.atualizarFrota(map,Object.fromEntries(Object.entries(anteriores).map(([id,p])=>[
+          id,{...p,fresh:false,velocidadeKmh:null,status:"sem-sinal"},
+        ])));
+        return;
+      }
       const posicoes = {};
       const agora = Date.now();
       for(const linha of frota){
         if(!linha.position) continue;
         posicoes[linha.vehicle] = {
           veiculoId: linha.vehicle, lat: linha.position.lat, lng: linha.position.lon,
-          status: STATUS_MAPA[linha.status] || "aguardando",
+          status: linha.status,
           atrasoMin: (linha.status==="atrasado" && linha.expected) ? Math.max(0, Math.round((agora-linha.expected)/60000)) : 0,
-          velocidadeKmh: linha.position.speed!=null ? Math.round(linha.position.speed*3.6) : 0,
+          velocidadeKmh: linha.position.fresh && linha.position.accuracy<=50 && linha.position.speed!=null ? Math.round(linha.position.speed*3.6) : null,
+          motorista: linha.driver, sentido: linha.direction, atualizadaEm: linha.position.captured,
+          fresh: linha.position.fresh,
           prefixo: linha.vehicle, origem: "gps",
         };
       }
+      anteriores=posicoes;
       window.Mapa?.atualizarFrota(map, posicoes);
       if(listaId) renderLista(listaId, frota);
     };

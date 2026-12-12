@@ -302,3 +302,22 @@ h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
 .shift-form label{display:grid;gap:4px;min-width:0;font-size:13px;font-weight:700}
 .shift-list{padding:0;list-style:none}
 .shift-list li{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--hair)}
+
+.coop-veiculo span,.coop-ponto{
+  display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 5px #15253b77;
+  border-radius:10px;color:#fff;font:800 14px/1 var(--font);white-space:nowrap;
+}
+.coop-veiculo span{width:100%;height:100%;font-variant-numeric:tabular-nums}
+.coop-veiculo .coop-veiculo-gps{outline:2px solid #1e426e}
+.coop-ponto{background:#122b50;border-radius:50%;font-size:13px}
+.coop-veiculo:focus-visible{outline:3px solid #172c4d;outline-offset:2px;border-radius:10px}
+.coop-mapa-busca{
+  display:grid;grid-template-columns:minmax(68px,105px) auto;gap:4px;padding:5px;
+  background:#fff;color:#122b50;border:1px solid #ccd8e8;border-radius:9px;box-shadow:0 2px 8px #162b4b40;
+}
+.coop-mapa-busca input,.coop-mapa-busca button{font:700 13px/1.15 var(--font);min-height:34px;border-radius:5px;padding:4px 6px}
+.coop-mapa-busca input{width:100%;border:1px solid #a5b8d1;background:#fff;color:#122b50}
+.coop-mapa-busca button{border:0;background:#164f9d;color:#fff;cursor:pointer}
+.coop-mapa-busca output{grid-column:1/-1;font-size:12px}
+.coop-mapa-busca output:empty{display:none}
+.coop-mapa-fonte{display:inline-block;margin-top:4px;font-weight:800;color:#244876}

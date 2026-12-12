@@ -182,6 +182,9 @@ patch('fiscal.html', [[
 patch('presidente.html', [[
   '<script src="app.js"></script>',
   '<script src="app.js"></script>\n<script src="gps-real.js"></script>',
+], [
+  'const mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);',
+  'const mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);\n  window.GPSReal?.acompanhar(mapa);',
 ]]);
 
 console.log('Assets preparados em cloudflare/assets/ (interface comercial completa + ponte GPSReal).');

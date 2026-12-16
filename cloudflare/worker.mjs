@@ -22,10 +22,12 @@ const privateHeaders = {
      "© OpenStreetMap" já está no mapa (mapa.js), satisfazendo o resto da
      política. Leaflet vem de um CDN e os tiles vêm em subdomínios a/b/c —
      por isso script-src/style-src precisam do unpkg.com e img-src precisa
-     do curinga de subdomínio. connect-src fica restrito à própria origem: o
+     do curinga de subdomínio. O QR do link de viagem (fiscal.html) usa um
+     único arquivo do jsDelivr, liberado pelo caminho exato (CMD005-D).
+     connect-src fica restrito à própria origem: o
      frontend nunca fala com outro servidor além deste Worker. */
   'Referrer-Policy':'strict-origin-when-cross-origin',
-  'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com https://*.tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://unpkg.com https://*.tile.openstreetmap.org; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
 const retention = env => Math.max(1,Math.min(24,Number(env.RETENTION_HOURS)||24))*3600000;
 const validNumber = (x,max) => Number.isFinite(x)&&Math.abs(x)<=max;

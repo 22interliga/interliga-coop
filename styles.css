@@ -88,20 +88,31 @@ h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
 }
 .navToggle .ic{margin:0;width:18px;height:18px}
 
+/* CMD005-C — cabeçalho: o menu fica em linha enquanto couber de fato
+   (medido por app.js, classe .compacta) em vez de depender de uma largura
+   fixa; quando não cabe, vira o menu recolhível compacto abaixo da barra. */
+.topbar.compacta .navToggle{display:flex}
+.topbar.compacta .nav{
+  display:none;position:absolute;top:100%;left:auto;right:8px;width:min(320px,calc(100vw - 16px));
+  flex-direction:column;background:var(--ink);border:1px solid var(--ink-line);border-radius:0 0 12px 12px;
+  padding:8px;gap:2px;margin:0;max-height:calc(100dvh - 90px);overflow-y:auto;
+  box-shadow:0 12px 24px rgba(0,0,0,.25);
+}
+.topbar.compacta .nav.open{display:flex}
+.topbar.compacta .nav a{padding:12px 14px}
+.topbar{min-width:0;max-width:100%;box-sizing:border-box}
+.topbar .brand{min-width:0}
+.topbar:not(.compacta) .brand,.topbar:not(.compacta) .route-chip{flex:none}
+.topbar .brand > div{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topbar .brand small{overflow:hidden;text-overflow:ellipsis}
+.route-chip{max-width:220px;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:880px){
-  .navToggle{display:flex}
-  .nav{
-    display:none;position:absolute;top:100%;left:0;right:0;
-    flex-direction:column;background:var(--ink);border-bottom:1px solid var(--ink-line);
-    padding:8px;gap:2px;margin-left:0;max-height:calc(100vh - 90px);overflow-y:auto;
-    box-shadow:0 12px 24px rgba(0,0,0,.25);
-  }
-  .nav.open{display:flex}
-  .nav a{padding:12px 14px}
   .route-chip{display:none}
 }
 @media (max-width:480px){
   .brand small{display:none}
+  .topbar #logoutBtn{padding-inline:9px}
+  .topbar #logoutBtn .rotulo{display:none}
 }
 
 /* ---------- Layout ---------- */
@@ -292,12 +303,6 @@ h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
 .fleet-table small{display:block;color:var(--muted);font-weight:500}
 .fleet-pages{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
 .fleet-pages span{margin-right:auto}.fleet-pages button:disabled{opacity:.5;cursor:default}
-@media(max-width:1320px){
-  .navToggle{display:flex}
-  .topbar .nav{display:none;position:absolute;top:100%;left:0;right:0;flex-direction:column;background:var(--ink);padding:8px;margin:0;max-height:calc(100dvh - 72px);overflow:auto;box-shadow:0 12px 24px #0b1e3b50}
-  .topbar .nav.open{display:flex}
-  .topbar .nav a{padding:12px 14px}
-}
 @media(max-width:600px){.fleet-filters{grid-template-columns:1fr 1fr}.fleet-filters label:first-child{grid-column:1/-1}.topbar{gap:8px;padding-inline:12px}}
 .shift-vehicle + .shift-vehicle{border-top:1px solid var(--hair);margin-top:16px;padding-top:12px}
 .shift-vehicle h4{margin:0 0 8px}
@@ -312,6 +317,63 @@ h1 .ic,h2 .ic{width:22px;height:22px;vertical-align:-4px}
 }
 .coop-veiculo span{width:100%;height:100%;font-variant-numeric:tabular-nums}
 .coop-veiculo .coop-veiculo-gps{outline:2px solid #1e426e}
+.coop-veiculo span{position:relative}
+.coop-veiculo .coop-sem-sinal{border-style:dashed;border-color:#f8fafc;opacity:.92}
+
+/* ---------- CMD005-C · mapa: grupos, barra, filtros, legenda, aviso ---------- */
+.leaflet-marker-icon.coop-ponto{display:grid;place-items:center;line-height:1}
+.coop-grupo-icone{background:none;border:0}
+.coop-grupo{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;box-shadow:0 1px 6px #0f1d3299;cursor:pointer}
+.coop-grupo b{display:grid;place-items:center;width:68%;height:68%;border-radius:50%;background:#fff;color:#0f2546;font:800 15px/1 var(--font)}
+.coop-grupo.aberto b{font-size:16px}
+.coop-grupo-icone:focus-visible{outline:3px solid #172c4d;outline-offset:2px;border-radius:50%}
+.coop-mapa-barra{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:calc(100vw - 90px)}
+.coop-mapa-botoes{display:flex;gap:4px;flex-wrap:wrap}
+.coop-mapa-btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:4px 10px;border:1px solid #b9c9de;border-radius:8px;
+  background:#fff;color:#12305a;font:700 13px/1 var(--font);box-shadow:0 1px 6px #162b4b33;cursor:pointer}
+.coop-mapa-btn[aria-expanded="true"],.coop-mapa-btn[aria-pressed="true"]{background:#164f9d;color:#fff;border-color:#164f9d}
+.coop-mapa-badge:empty{display:none}
+.coop-mapa-badge{background:#facc15;color:#2b2200;border-radius:9px;padding:2px 6px;font-size:11px}
+.coop-mapa-filtros{background:#fff;color:#122b50;border:1px solid #ccd8e8;border-radius:10px;box-shadow:0 3px 14px #162b4b44;
+  padding:10px;width:min(300px,calc(100vw - 110px));max-height:min(340px,calc(100% - 70px));overflow:auto;font-size:13px}
+.coop-mapa-filtros[hidden]{display:none}
+.coop-mapa-filtros fieldset{border:0;margin:0 0 8px;padding:0;display:grid;gap:4px}
+.coop-mapa-filtros legend{font-weight:800;margin-bottom:4px}
+.coop-mapa-cat{display:grid;grid-template-columns:auto 14px 1fr auto;align-items:center;gap:6px;cursor:pointer;min-height:26px}
+.coop-mapa-cat i,.coop-mapa-legenda li i{display:inline-block;width:14px;height:14px;border-radius:4px;border:1px solid #0000002a}
+.coop-mapa-n{font-variant-numeric:tabular-nums;color:#3c5272}
+.coop-mapa-linha{display:flex;gap:6px;flex-wrap:wrap;align-items:end;margin-top:6px}
+.coop-mapa-linha label{display:grid;gap:2px;flex:1 1 110px;font-weight:700;min-width:0}
+.coop-mapa-campo{width:100%;min-height:32px;border:1px solid #a5b8d1;border-radius:6px;padding:3px 6px;font:600 13px var(--font);background:#fff;color:#122b50}
+.coop-mapa-acao{min-height:32px;padding:4px 10px;border:0;border-radius:6px;background:#164f9d;color:#fff;font:700 13px var(--font);cursor:pointer}
+.coop-mapa-acao.sec{background:#e7eef8;color:#12305a}
+.coop-mapa-msg{display:block;margin-top:6px;font-size:12px}
+.coop-mapa-msg:empty{display:none}
+.coop-mapa-rodape{display:flex;flex-direction:column;align-items:flex-end;gap:4px;max-width:min(360px,calc(100vw - 40px))}
+.coop-mapa-aviso{background:#fff;border:1px solid #ccd8e8;border-left:5px solid #64748b;border-radius:8px;padding:5px 8px;
+  font:700 12px/1.3 var(--font);color:#1a2d4a;box-shadow:0 1px 6px #162b4b33}
+.coop-mapa-aviso[data-tipo="real"]{border-left-color:#15803d}
+.coop-mapa-aviso[data-tipo="simulacao"]{border-left-color:#ca8a04}
+.coop-mapa-aviso[data-tipo="falha"]{border-left-color:#b91c1c;color:#7f1d1d}
+.coop-mapa-legenda{background:#fff;border:1px solid #ccd8e8;border-radius:8px;box-shadow:0 1px 6px #162b4b33;font-size:12px;color:#1a2d4a}
+.coop-mapa-legenda summary{cursor:pointer;padding:5px 10px;font-weight:800}
+.coop-mapa-legenda ul{list-style:none;margin:0;padding:0 10px 8px;display:grid;gap:4px}
+.coop-mapa-legenda li{display:flex;align-items:center;gap:6px}
+.coop-mapa-legenda li i.tracejado{background:#6b7280;border:2px dashed #fff;outline:1px solid #6b7280}
+.coop-mapa-legenda li i.grupo{width:18px;height:18px;border-radius:50%;background:conic-gradient(#15803d 0 50%,#1d4ed8 0);color:#0f2546;
+  font:800 9px/18px var(--font);text-align:center;font-style:normal;position:relative}
+.leaflet-container:fullscreen{padding:0;border-radius:0!important}
+.coop-mapa-cheio{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;z-index:2000;border-radius:0!important}
+html.coop-sem-rolagem,html.coop-sem-rolagem body{overflow:hidden}
+[data-aviso-fonte][data-tipo="real"]{background:#e8f6ee;border-color:#9fd3b4;color:#14532d}
+[data-aviso-fonte][data-tipo="falha"]{background:#fdecec;border-color:#efb1b1;color:#7f1d1d}
+@media(max-width:600px){
+  .card-b > #mapaContainer{height:min(68dvh,540px)!important}
+}
+@media(max-width:520px){
+  .coop-mapa-btn{padding:4px 8px;font-size:12px}
+  .coop-mapa-aviso{font-size:11px}
+}
 .coop-ponto{background:#122b50;border-radius:50%;font-size:13px}
 .coop-veiculo:focus-visible{outline:3px solid #172c4d;outline-offset:2px;border-radius:10px}
 .coop-mapa-busca{

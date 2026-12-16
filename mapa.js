@@ -1,24 +1,95 @@
 /* ============================================================
    MAPA — mapa operacional em tempo real (CMD001-B), via Leaflet
    (CDN) + OpenStreetMap. Mostra a rota (paradas A→B→C...) e a
-   posição simulada de cada veículo, com o aviso de que é simulação
-   sempre visível (nunca escondido).
+   posição de cada veículo (simulada na demonstração, GPS real no
+   piloto), com a fonte da posição sempre visível (nunca escondida).
+
+   CMD005-C — refinamento visual e operacional:
+   - cinco cores padronizadas (verde, azul, amarelo, vermelho, cinza);
+   - agrupamento com contagem quando vários veículos estão no mesmo
+     ponto da tela; o grupo fica ancorado na posição REAL de um dos
+     veículos e se expande ao clicar (rótulos afastados em pixels, com
+     linha fina até a coordenada verdadeira) — nenhuma coordenada
+     geográfica é criada ou alterada;
+   - filtros por situação, prefixo e sentido; tela cheia; enquadramento
+     automático do percurso Candeias–Madre de Deus; aviso de GPS real
+     ou simulação conforme o estado efetivo da transmissão.
    ============================================================ */
 (function(){
+  // Situação detalhada (texto) de cada status recebido do simulador ou do
+  // backend real. A cor vem sempre de CATEGORIAS, nunca daqui.
   const SITUACOES = {
-    "em-viagem":["Em viagem","#126041"],"em-movimento":["Em movimento","#126041"],
-    parado:["Parado","#274785"],aguardando:["Aguardando saída","#905401"],liberada:["Saída liberada","#176779"],
-    atrasado:["Atrasado","#a52033"],"sem-sinal":["Sem sinal","#59436d"],
-    indisponivel:["Indisponível","#704222"],"fora-de-turno":["Fora de turno","#475569"],
-    finalizado:["Viagem concluída","#334155"],retornando:["Retornando","#3e4b86"],
-    "velocidade-indisponivel":["Velocidade indisponível","#554484"],
+    "em-viagem":"Em viagem","em-movimento":"Em movimento",parado:"Parado",
+    aguardando:"Aguardando saída",liberada:"Saída liberada",atrasado:"Em viagem · atrasado",
+    "sem-sinal":"Sem sinal",indisponivel:"Indisponível","fora-de-turno":"Fora de turno",
+    finalizado:"Viagem concluída",retornando:"Retornando",
+    "velocidade-indisponivel":"Velocidade indisponível",
   };
+  const CATEGORIAS = {
+    viagem:{rotulo:"Em viagem",cor:"#15803d",texto:"#fff"},
+    aguardando:{rotulo:"Aguardando saída",cor:"#1d4ed8",texto:"#fff"},
+    congestionamento:{rotulo:"Congestionamento",cor:"#facc15",texto:"#2b2200"},
+    critica:{rotulo:"Pane ou ocorrência crítica",cor:"#b91c1c",texto:"#fff"},
+    indisponivel:{rotulo:"Indisponível ou sem sinal",cor:"#6b7280",texto:"#fff"},
+  };
+  const ORDEM = Object.keys(CATEGORIAS);
   const normalizar = s => String(s ?? "").trim().toUpperCase();
+  const RAIO_TERMINAL_M = 400;
+
+  function distanciaM(a,b){
+    const r=6371000, rad=Math.PI/180;
+    const dLat=(b.lat-a.lat)*rad, dLng=(b.lng-a.lng)*rad;
+    const h=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLng/2)**2;
+    return 2*r*Math.asin(Math.sqrt(h));
+  }
+
+  // Classifica um veículo em uma das cinco categorias oficiais. `noTerminal`
+  // diz se a posição real está a até 400 m de um terminal (A ou C): um
+  // veículo parado ali aguarda saída; parado no meio da via segue em viagem.
+  function classificar(pos, ocorrencia, noTerminal){
+    const detalhe = SITUACOES[pos.status] || "Situação não informada";
+    if(ocorrencia?.kind==="congestionamento") return {cat:"congestionamento",detalhe:ocorrencia.rotulo};
+    if(ocorrencia?.kind==="quebra"||ocorrencia?.kind==="acidente") return {cat:"critica",detalhe:ocorrencia.rotulo};
+    if(pos.origem==="gps"&&pos.fresh===false&&!["indisponivel","fora-de-turno"].includes(pos.status))
+      return {cat:"indisponivel",detalhe:"Sem sinal · última posição conhecida",marca:"sem-sinal"};
+    switch(pos.status){
+      case "sem-sinal": return {cat:"indisponivel",detalhe:pos.origem==="gps"?"Sem sinal · última posição conhecida":"Sem sinal",marca:"sem-sinal"};
+      case "indisponivel": return {cat:"indisponivel",detalhe,marca:"indisponivel"};
+      case "fora-de-turno": return {cat:"indisponivel",detalhe,marca:"fora-de-turno"};
+      case "aguardando": case "liberada": case "finalizado": return {cat:"aguardando",detalhe};
+      case "parado": case "velocidade-indisponivel":
+        return noTerminal?{cat:"aguardando",detalhe:detalhe+" no terminal"}:{cat:"viagem",detalhe:detalhe+" na via"};
+      case "em-viagem": case "em-movimento": case "retornando": case "atrasado": return {cat:"viagem",detalhe,atraso:pos.status==="atrasado"};
+      default: return {cat:"indisponivel",detalhe,marca:"indisponivel"};
+    }
+  }
+
+  // Agrupa pontos de tela próximos (menos de `raio` px do ponto-semente).
+  // Âncora do grupo = o membro mais próximo do centro do grupo, ou seja,
+  // sempre a posição real de um veículo — nunca um centroide inventado.
+  function agrupar(pontos, raio=34){
+    const livres=pontos.map((p,i)=>i), grupos=[];
+    const perto=(a,b)=>Math.hypot(pontos[a].x-pontos[b].x,pontos[a].y-pontos[b].y)<raio;
+    while(livres.length){
+      let melhor=livres[0], max=-1;
+      for(const i of livres){
+        let n=0; for(const j of livres) if(perto(i,j)) n++;
+        if(n>max){max=n;melhor=i;}
+      }
+      const membros=livres.filter(j=>perto(melhor,j));
+      for(const j of membros) livres.splice(livres.indexOf(j),1);
+      const cx=membros.reduce((s,j)=>s+pontos[j].x,0)/membros.length, cy=membros.reduce((s,j)=>s+pontos[j].y,0)/membros.length;
+      let ancora=membros[0], d=Infinity;
+      for(const j of membros){const dj=Math.hypot(pontos[j].x-cx,pontos[j].y-cy); if(dj<d){d=dj;ancora=j;}}
+      grupos.push({membros,ancora});
+    }
+    return grupos;
+  }
 
   // Desloca apenas os rótulos em pixels. A posição armazenada continua no
   // ponto original e a linha fina mostra a âncora no terminal.
   function distribuir(pontos, largura, altura, reservas=[]){
-    const caixas=reservas.map(p=>({x:p.x,y:p.y,w:30,h:30}));
+    const caixas=reservas.map(p=>({x:p.x,y:p.y,w:p.w||30,h:p.h||30}));
     return pontos.map(p=>{
       const w=Math.max(40,String(p.prefixo).length*8+18), h=30;
       const dentro=(x,y)=>x>=w/2+4&&x<=largura-w/2-4&&y>=h/2+4&&y<=altura-h/2-4;
@@ -46,30 +117,20 @@
     });
   }
 
-  // CMD003 seção 02 — "percurso viário configurável, sem representar linhas
-  // retas como trajeto real": antes a linha do mapa ligava as paradas em
-  // segmentos retos (uma van não atravessa em linha reta um trecho de baía
-  // ou de mata entre duas paradas). Duas formas de desenhar um percurso:
-  // 1) `rota.tracado` — uma lista de [lat,lng] já levantada a mão seguindo
-  //    a estrada real (o jeito "configurável", preferível quando alguém
-  //    tiver os pontos de uma via real); se existir, é usada direto.
-  // 2) sem tracado definido, cada trecho entre paradas ganha pontos
-  //    intermediários com uma curva suave (nunca reta) — ainda é só uma
-  //    aproximação visual da demonstração, não GPS/mapa viário real.
+  // CMD003 seção 02 — percurso configurável, sem linhas retas como trajeto
+  // real: `rota.tracado` (pontos levantados seguindo a via) quando existir;
+  // senão uma curva suave por trecho, apenas como aproximação visual.
   function curvaSuave(a, b, lado){
     const pontos = [];
     const N = 5;
     const dLat = b.lat - a.lat, dLng = b.lng - a.lng;
     const dist = Math.hypot(dLat, dLng) || 1e-9;
-    const perpLat = -dLng / dist, perpLng = dLat / dist; // vetor unitário perpendicular ao trecho
-    const offset = Math.min(dist * 0.28, 0.02); // bojo em graus, proporcional ao trecho, com teto
+    const perpLat = -dLng / dist, perpLng = dLat / dist;
+    const offset = Math.min(dist * 0.28, 0.02);
     for(let i=1;i<N;i++){
       const t = i / N;
       const bojo = Math.sin(t * Math.PI) * offset * lado;
-      pontos.push([
-        a.lat + dLat*t + perpLat*bojo,
-        a.lng + dLng*t + perpLng*bojo,
-      ]);
+      pontos.push([a.lat + dLat*t + perpLat*bojo, a.lng + dLng*t + perpLng*bojo]);
     }
     return pontos;
   }
@@ -83,8 +144,17 @@
     return pontos;
   }
 
+  function el(tag, props={}, ...filhos){
+    const e=document.createElement(tag);
+    for(const [k,v] of Object.entries(props)){
+      if(k==="class")e.className=v; else if(k==="text")e.textContent=v; else e.setAttribute(k,v);
+    }
+    e.append(...filhos.filter(Boolean));
+    return e;
+  }
+
   function criar(containerId, paradas, tracado){
-    const map = L.map(containerId, { scrollWheelZoom:true });
+    const map = L.map(containerId, { scrollWheelZoom:true, zoomSnap:0.25, zoomDelta:0.5 });
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 18, attribution: "© OpenStreetMap"
     }).addTo(map);
@@ -98,23 +168,42 @@
       const p=paradas[i];
       if(!p||indices.indexOf(i)!==n)return;
       const letra="ABC"[n];
-      const content=document.createElement("strong");
-      content.textContent=letra+" · "+p.nome;
       const ll=[p.lat,p.lng];
       pontosControle.push(ll);
-      L.marker(ll,{icon:L.divIcon({className:"coop-ponto",html:letra,iconSize:[30,30],iconAnchor:[15,15]})})
-        .addTo(map).bindPopup(content);
+      L.marker(ll,{icon:L.divIcon({className:"coop-ponto",html:letra,iconSize:[30,30],iconAnchor:[15,15]}),zIndexOffset:-500,
+        title:letra+" · "+p.nome}).addTo(map).bindPopup(el("strong",{text:letra+" · "+p.nome}));
     });
+    const terminais=[paradas[indices[0]],paradas[indices[2]]].filter(Boolean);
 
-    map.fitBounds(pontos, { padding:[30,30] });
-    const estado={marcadores:new Map(),posicoes:new Map(),base:new Map(),origem:paradas[0],
-      real:!!window.GPSReal?.ativo(),controle:pontosControle};
+    const estado={marcadores:new Map(),grupos:new Map(),posicoes:new Map(),base:new Map(),origem:paradas[0],
+      real:!!window.GPSReal?.ativo(),controle:pontosControle,terminais,
+      rota:L.latLngBounds(pontos.concat(paradas.map(p=>[p.lat,p.lng]))),
+      filtros:{cats:new Set(ORDEM),prefixo:"",sentido:""},expandido:null,usuarioMoveu:false,
+      transmissao:{falha:false,recebidoEm:null,ultimoTick:null}};
     map._coopFrota=estado;
-    adicionarBusca(map);
-    map.on("moveend zoomend resize",()=>desenhar(map));
+    montarControles(map);
+    enquadrar(map);
+    map.on("movestart",()=>{if(!estado.ajustando)estado.usuarioMoveu=true;});
+    map.on("zoomstart",()=>{if(!estado.ajustando)estado.expandido=null;});
+    map.on("click",()=>{if(estado.expandido){estado.expandido=null;desenhar(map);}});
+    map.on("moveend zoomend",()=>desenhar(map));
+    if(window.ResizeObserver){
+      let ultimo="";
+      const ro=new ResizeObserver(()=>{
+        const c=map.getContainer(), chave=c.clientWidth+"x"+c.clientHeight;
+        if(chave===ultimo)return; ultimo=chave;
+        map.invalidateSize({animate:false});
+        if(!estado.usuarioMoveu)enquadrar(map);
+        desenhar(map);
+      });
+      ro.observe(map.getContainer());
+      map.on("unload",()=>ro.disconnect());
+    }else map.on("resize",()=>desenhar(map));
     const redesenhar=()=>desenhar(map);
     document.addEventListener("coop-ocorrencias-atualizadas",redesenhar);
     map.on("unload",()=>document.removeEventListener("coop-ocorrencias-atualizadas",redesenhar));
+    const relogio=setInterval(()=>atualizarAviso(map),5000);
+    map.on("unload",()=>clearInterval(relogio));
     if(!estado.real&&window.DB){
       Promise.all([DB.all("veiculos"),DB.all("pessoas"),DB.all("sessoesCondutor")]).then(([veiculos,pessoas,sessoes])=>{
         const nomes=new Map(pessoas.map(p=>[p.id,p.nome]));
@@ -127,62 +216,183 @@
         desenhar(map);
       }).catch(()=>{});
     }
+    atualizarAviso(map);
     return map;
   }
 
-  function adicionarBusca(map){
-    const controle=L.control({position:"topright"});
-    controle.onAdd=()=>{
-      const form=document.createElement("form");
-      form.className="coop-mapa-busca";
-      const input=document.createElement("input");
-      input.type="search";input.placeholder="Prefixo";input.setAttribute("aria-label","Buscar veículo por prefixo");
-      const botao=document.createElement("button");
-      botao.type="submit";botao.textContent="Localizar";
-      const msg=document.createElement("output");
-      msg.setAttribute("aria-live","polite");
-      form.append(input,botao,msg);
-      form.onsubmit=e=>{
+  // Enquadra todo o percurso Candeias–Madre de Deus. Veículos reais só
+  // ampliam o enquadramento se estiverem perto do percurso; os demais são
+  // contados no aviso ("fora da área do percurso") e localizáveis pela busca.
+  function enquadrar(map){
+    const estado=map._coopFrota;
+    const {x:largura,y:altura}=map.getSize();
+    if(largura<80||altura<80)return;
+    const area=estado.rota.pad(0.5);
+    const limites=L.latLngBounds(estado.rota.getSouthWest(),estado.rota.getNorthEast());
+    for(const p of estado.posicoes.values()) if(area.contains([p.lat,p.lng])) limites.extend([p.lat,p.lng]);
+    const caixa=map.getContainer().getBoundingClientRect();
+    const barra=map.getContainer().querySelector(".coop-mapa-botoes")?.getBoundingClientRect();
+    const rod=map.getContainer().querySelector(".coop-mapa-rodape")?.getBoundingClientRect();
+    const topo=barra&&barra.height?Math.min(altura*.3,barra.bottom-caixa.top+8):50;
+    const base=rod&&rod.height?Math.min(altura*.3,caixa.bottom-rod.top+8):40;
+    estado.ajustando=true;
+    map.fitBounds(limites,{paddingTopLeft:[22,topo],paddingBottomRight:[22,base],animate:false,maxZoom:15});
+    estado.ajustando=false;
+  }
+
+  function montarControles(map){
+    const estado=map._coopFrota;
+    // Zoom sobe para o canto livre; a barra fica no canto superior esquerdo
+    // (o percurso vai de Candeias, a nordeste, a Madre de Deus, a sudoeste).
+    const barra=L.control({position:"topleft"});
+    barra.onAdd=()=>{
+      const contagem=el("span",{class:"coop-mapa-badge"});
+      const btnFiltros=el("button",{type:"button",class:"coop-mapa-btn","aria-expanded":"false",title:"Filtrar veículos"},el("span",{text:"Filtros"}),contagem);
+      const btnPercurso=el("button",{type:"button",class:"coop-mapa-btn",title:"Enquadrar todo o percurso Candeias–Madre de Deus"},el("span",{text:"Percurso"}));
+      const btnCheia=el("button",{type:"button",class:"coop-mapa-btn",title:"Mapa em tela cheia","aria-pressed":"false"},el("span",{text:"Tela cheia"}));
+      const cats=ORDEM.map(k=>{
+        const cb=el("input",{type:"checkbox",checked:"",value:k});
+        cb.onchange=()=>{cb.checked?estado.filtros.cats.add(k):estado.filtros.cats.delete(k);estado.expandido=null;desenhar(map);};
+        const n=el("b",{class:"coop-mapa-n"});
+        return {k,n,cb,lbl:el("label",{class:"coop-mapa-cat"},cb,el("i",{style:"background:"+CATEGORIAS[k].cor}),el("span",{text:CATEGORIAS[k].rotulo}),n)};
+      });
+      const prefixo=el("input",{type:"search",placeholder:"Ex.: 007",class:"coop-mapa-campo","aria-label":"Filtrar ou localizar por prefixo",autocomplete:"off"});
+      const sentido=el("select",{class:"coop-mapa-campo","aria-label":"Sentido da viagem"},
+        el("option",{value:"",text:"Ida e volta"}),el("option",{value:"ida",text:"Ida"}),el("option",{value:"volta",text:"Volta"}));
+      const msg=el("output",{"aria-live":"polite",class:"coop-mapa-msg"});
+      const localizar=el("button",{type:"submit",class:"coop-mapa-acao",text:"Localizar"});
+      const limpar=el("button",{type:"button",class:"coop-mapa-acao sec",text:"Limpar filtros"});
+      const painelId="coopFiltros"+Math.random().toString(36).slice(2,8);
+      const painel=el("form",{class:"coop-mapa-filtros",id:painelId,hidden:""},
+        el("fieldset",{},el("legend",{text:"Situação"}),...cats.map(c=>c.lbl)),
+        el("div",{class:"coop-mapa-linha"},el("label",{},el("span",{text:"Prefixo"}),prefixo),el("label",{},el("span",{text:"Sentido"}),sentido)),
+        el("div",{class:"coop-mapa-linha"},localizar,limpar),msg);
+      btnFiltros.setAttribute("aria-controls",painelId);
+      btnFiltros.onclick=()=>{
+        const abrir=painel.hidden;painel.hidden=!abrir;btnFiltros.setAttribute("aria-expanded",String(abrir));
+        // O painel nunca passa por cima do aviso de fonte: cabe no espaço livre do mapa.
+        if(abrir){
+          const c=map.getContainer().getBoundingClientRect(), p=painel.getBoundingClientRect();
+          const rod=map.getContainer().querySelector(".coop-mapa-rodape")?.getBoundingClientRect();
+          const limite=(rod&&rod.height?rod.top:c.bottom)-p.top-8;
+          painel.style.maxHeight=Math.max(120,limite)+"px";
+        }
+        desenhar(map);
+      };
+      prefixo.oninput=()=>{estado.filtros.prefixo=normalizar(prefixo.value);msg.textContent="";estado.expandido=null;desenhar(map);};
+      sentido.onchange=()=>{estado.filtros.sentido=sentido.value;estado.expandido=null;desenhar(map);};
+      limpar.onclick=()=>{
+        estado.filtros={cats:new Set(ORDEM),prefixo:"",sentido:""};prefixo.value="";sentido.value="";msg.textContent="";
+        cats.forEach(c=>c.cb.checked=true);estado.expandido=null;estado.foco=null;desenhar(map);
+      };
+      painel.onsubmit=e=>{
         e.preventDefault();
-        const busca=normalizar(input.value);
-        const pos=map._coopFrota.visiveis?.find(p=>normalizar(p.prefixo)===busca ||
-          (/^\d+$/.test(busca)&&/^\d+$/.test(p.prefixo)&&Number(p.prefixo)===Number(busca)));
-        if(!pos){msg.textContent=busca?"Prefixo não localizado.":"Informe o prefixo.";return;}
-        const estado=map._coopFrota;
-        estado.foco=pos.veiculoId;msg.textContent="Veículo "+pos.prefixo+" localizado.";
-        map.setView([pos.lat,pos.lng],Math.max(map.getZoom(),15),{animate:false});
+        const busca=normalizar(prefixo.value);
+        if(!busca){msg.textContent="Informe o prefixo.";return;}
+        const pos=(estado.todos||[]).find(p=>casaPrefixo(p.prefixo,busca,true));
+        if(!pos){msg.textContent="Prefixo não localizado.";return;}
+        if(!estado.visiveis.includes(pos)){msg.textContent="Veículo "+pos.prefixo+" oculto pelo filtro de situação ou sentido.";return;}
+        estado.foco=pos.veiculoId;estado.usuarioMoveu=true;
+        msg.textContent="Veículo "+pos.prefixo+" localizado.";
+        estado.ajustando=true;map.setView([pos.lat,pos.lng],Math.max(map.getZoom(),15),{animate:false});estado.ajustando=false;
         desenhar(map);
         estado.marcadores.get(pos.veiculoId)?.marker.openPopup();
       };
-      L.DomEvent.disableClickPropagation(form);
-      L.DomEvent.disableScrollPropagation(form);
-      return form;
+      btnPercurso.onclick=()=>{estado.usuarioMoveu=false;estado.expandido=null;estado.foco=null;enquadrar(map);desenhar(map);};
+      btnCheia.onclick=()=>alternarTelaCheia(map);
+      estado.ui={contagem,cats,btnCheia,msg,prefixo};
+      const raiz=el("div",{class:"coop-mapa-barra"},el("div",{class:"coop-mapa-botoes"},btnFiltros,btnPercurso,btnCheia),painel);
+      L.DomEvent.disableClickPropagation(raiz);
+      L.DomEvent.disableScrollPropagation(raiz);
+      return raiz;
     };
-    controle.addTo(map);
+    map.zoomControl.setPosition("topright");
+    barra.addTo(map);
+
+    // Rodapé: aviso de fonte (GPS real/simulação) e legenda padronizada.
+    const rodape=L.control({position:"bottomright"});
+    rodape.onAdd=()=>{
+      const aviso=el("div",{class:"coop-mapa-aviso",role:"status","aria-live":"polite"});
+      const legenda=el("details",{class:"coop-mapa-legenda"},el("summary",{text:"Legenda"}),
+        el("ul",{},...ORDEM.map(k=>el("li",{},el("i",{style:"background:"+CATEGORIAS[k].cor}),el("span",{text:CATEGORIAS[k].rotulo}))),
+          el("li",{},el("i",{class:"tracejado"}),el("span",{text:"Cinza tracejado: sem sinal, última posição"})),
+          el("li",{},el("i",{class:"grupo",text:"5"}),el("span",{text:"Vários veículos no mesmo ponto: toque para expandir"}))));
+      legenda.addEventListener("toggle",()=>desenhar(map));
+      estado.ui.aviso=aviso;
+      const raiz=el("div",{class:"coop-mapa-rodape"},aviso,legenda);
+      L.DomEvent.disableClickPropagation(raiz);
+      L.DomEvent.disableScrollPropagation(raiz);
+      return raiz;
+    };
+    rodape.addTo(map);
   }
 
-  function ficha(pos, situacao){
+  function casaPrefixo(prefixo, busca, exato){
+    const p=normalizar(prefixo);
+    if(!busca)return true;
+    if(/^\d+$/.test(busca)&&/^\d+$/.test(p)&&Number(p)===Number(busca))return true;
+    return exato?p===busca:p.includes(busca);
+  }
+
+  // Tela cheia do próprio mapa (TV, tablet, computador). No iPhone, onde o
+  // Safari não oferece tela cheia para elementos, usa o modo "janela inteira".
+  function alternarTelaCheia(map){
+    const estado=map._coopFrota, alvo=map.getContainer();
+    const ligado=()=>document.fullscreenElement===alvo||alvo.classList.contains("coop-mapa-cheio");
+    const sincronizar=()=>{
+      const on=ligado();
+      estado.ui?.btnCheia.setAttribute("aria-pressed",String(on));
+      if(estado.ui?.btnCheia)estado.ui.btnCheia.firstChild.textContent=on?"Sair da tela cheia":"Tela cheia";
+      setTimeout(()=>{map.invalidateSize({animate:false});if(!estado.usuarioMoveu)enquadrar(map);desenhar(map);},80);
+    };
+    const sairSimulado=()=>{alvo.classList.remove("coop-mapa-cheio");document.documentElement.classList.remove("coop-sem-rolagem");sincronizar();};
+    if(!estado.ouvindoTela){
+      estado.ouvindoTela=true;
+      document.addEventListener("fullscreenchange",sincronizar);
+      document.addEventListener("keydown",e=>{if(e.key==="Escape"&&alvo.classList.contains("coop-mapa-cheio"))sairSimulado();});
+    }
+    if(ligado()){
+      if(document.fullscreenElement===alvo)document.exitFullscreen?.(); else sairSimulado();
+      return;
+    }
+    const simulado=()=>{alvo.classList.add("coop-mapa-cheio");document.documentElement.classList.add("coop-sem-rolagem");sincronizar();};
+    if(alvo.requestFullscreen&&document.fullscreenEnabled!==false){
+      // Alguns navegadores embutidos (TV, app) nunca respondem ao pedido:
+      // sem resposta em 1 s, entra o modo "janela inteira".
+      let respondeu=false;
+      alvo.requestFullscreen().then(()=>{respondeu=true;}).catch(()=>{respondeu=true;simulado();});
+      setTimeout(()=>{if(!respondeu&&document.fullscreenElement!==alvo&&!alvo.classList.contains("coop-mapa-cheio"))simulado();},1000);
+    }else simulado();
+  }
+
+  function ficha(pos, cls){
     const bloco=document.createElement("div");
-    const titulo=document.createElement("strong");
-    titulo.textContent="Veículo "+pos.prefixo;
-    bloco.append(titulo);
+    bloco.append(el("strong",{text:"Veículo "+pos.prefixo}));
+    const ocorrencia=window.OcorrenciasMapa?.porVeiculo(pos.prefixo,pos.origem);
     const itens=[
-      ["Situação",situacao[0]],["Motorista",pos.motorista || "Não informado"],
-      ["Ocorrência",window.OcorrenciasMapa?.porVeiculo(pos.prefixo,pos.origem)?.rotulo],
+      ["Situação",CATEGORIAS[cls.cat].rotulo+(cls.detalhe&&cls.detalhe!==CATEGORIAS[cls.cat].rotulo?" · "+cls.detalhe:"")],
+      ["Motorista",pos.motorista || "Não informado"],
+      ["Ocorrência",ocorrencia?.rotulo],
       ["Placa",pos.placa],["Sentido",pos.sentido],["Atraso",pos.atrasoMin>0?Math.round(pos.atrasoMin)+" min":null],
       ["Velocidade",Number.isFinite(pos.velocidadeKmh)?Math.round(pos.velocidadeKmh)+" km/h":null],
       ["Atualização",pos.atualizadaEm?new Date(pos.atualizadaEm).toLocaleTimeString("pt-BR"):null],
     ];
-    for(const [rotulo,valor] of itens){
-      if(!valor)continue;
-      const linha=document.createElement("div");
-      linha.textContent=rotulo+": "+valor;bloco.append(linha);
-    }
-    const fonte=document.createElement("span");
-    fonte.className="coop-mapa-fonte";
-    fonte.textContent=pos.origem==="gps"?(pos.fresh===false?"GPS · última posição conhecida":"GPS REAL"):"SIMULAÇÃO";
-    bloco.append(fonte);
+    for(const [rotulo,valor] of itens) if(valor) bloco.append(el("div",{text:rotulo+": "+valor}));
+    bloco.append(el("span",{class:"coop-mapa-fonte",text:pos.origem==="gps"?(pos.fresh===false?"GPS · última posição conhecida":"GPS REAL"):"SIMULAÇÃO"}));
     return bloco;
+  }
+
+  function filtrar(estado, lista){
+    const f=estado.filtros;
+    return lista.filter(p=>f.cats.has(p._cls.cat)&&casaPrefixo(p.prefixo,f.prefixo,false)&&
+      (!f.sentido||String(p.sentido||"").toLowerCase()===f.sentido));
+  }
+
+  // Caixas ocupadas pelos controles do mapa: rótulos não ficam por baixo.
+  function caixasDeControle(map){
+    const c=map.getContainer(), caixa=c.getBoundingClientRect();
+    return [...c.querySelectorAll(".leaflet-control")].map(e=>e.getBoundingClientRect()).filter(r=>r.width&&r.height)
+      .map(r=>({x:r.left-caixa.left+r.width/2,y:r.top-caixa.top+r.height/2,w:r.width+6,h:r.height+6}));
   }
 
   function desenhar(map){
@@ -192,56 +402,151 @@
     const fonte=new Map(estado.base);
     for(const [id,pos] of estado.posicoes)fonte.set(id,{...fonte.get(id),...pos});
     const filtro=estado.filtro;
-    const visiveis=[...fonte.values()].filter(p=>!filtro||filtro.has(p.veiculoId))
+    const todos=[...fonte.values()].filter(p=>!filtro||filtro.has(p.veiculoId))
       .sort((a,b)=>String(a.prefixo).localeCompare(String(b.prefixo),"pt-BR",{numeric:true}));
+    for(const p of todos){
+      const oc=window.OcorrenciasMapa?.porVeiculo(p.prefixo,p.origem);
+      const noTerminal=estado.terminais.some(t=>distanciaM(t,p)<=RAIO_TERMINAL_M);
+      p._cls=classificar(p,oc,noTerminal);p._oc=oc;
+    }
+    estado.todos=todos;
+    const visiveis=filtrar(estado,todos);
     estado.visiveis=visiveis;
+    atualizarContagens(estado,todos,visiveis);
+
     const pixels=visiveis.map(pos=>({pos,...map.latLngToContainerPoint([pos.lat,pos.lng])}))
       .filter(p=>p.x>=-35&&p.y>=-35&&p.x<=largura+35&&p.y<=altura+35);
-    const reservas=estado.controle.map(ll=>map.latLngToContainerPoint(ll));
-    for(let x=largura-205;x<largura;x+=28)reservas.push({x,y:24},{x,y:51});
-    reservas.push({x:24,y:30},{x:24,y:58});
-    const layout=distribuir(pixels.map(p=>({x:p.x,y:p.y,prefixo:p.pos.prefixo})),largura,altura,reservas);
-    const manter=new Set(pixels.map(p=>p.pos.veiculoId));
-    for(const [id,{marker,linha}] of estado.marcadores){
-      if(!manter.has(id)){marker.remove();linha.remove();estado.marcadores.delete(id);}
+    const grupos=agrupar(pixels,34);
+    const reservas=estado.controle.map(ll=>({...map.latLngToContainerPoint(ll),w:30,h:30})).concat(caixasDeControle(map));
+
+    const individuais=[], agrupados=[];
+    for(const g of grupos){
+      const membros=g.membros.map(i=>pixels[i]);
+      const expandir=membros.length>1&&(membros.some(m=>m.pos.veiculoId===estado.foco)||
+        (estado.expandido&&membros.some(m=>estado.expandido.has(m.pos.veiculoId))));
+      if(membros.length>1&&!expandir){agrupados.push({membros,ancora:pixels[g.ancora],aberto:false});continue;}
+      if(expandir){
+        const a=pixels[g.ancora];
+        // Leque: todos os rótulos partem do ponto real da âncora; cada
+        // linha fina liga o rótulo à coordenada verdadeira do veículo.
+        membros.forEach(m=>individuais.push({...m,leque:{x:a.x,y:a.y}}));
+        agrupados.push({membros,ancora:a,aberto:true});
+      }else individuais.push(membros[0]);
     }
-    for(let i=0;i<pixels.length;i++){
-      const {pos,x,y}=pixels[i],d=layout[i], ancora=[pos.lat,pos.lng];
+    for(const g of agrupados)reservas.push({x:g.ancora.x,y:g.ancora.y,w:g.aberto?30:46,h:g.aberto?30:46});
+    const layout=distribuir(individuais.map(p=>({x:p.leque?.x??p.x,y:p.leque?.y??p.y,prefixo:p.pos.prefixo})),largura,altura,reservas);
+
+    const manter=new Set(individuais.map(p=>p.pos.veiculoId));
+    for(const [id,{marker,linha}] of estado.marcadores)
+      if(!manter.has(id)){marker.remove();linha.remove();estado.marcadores.delete(id);}
+    for(const [,g] of estado.grupos)g.remove();
+    estado.grupos.clear();
+
+    for(let i=0;i<individuais.length;i++){
+      const {pos,x,y}=individuais[i],d=layout[i], ancora=[pos.lat,pos.lng];
       const destino=map.containerPointToLatLng([d.x,d.y]);
-      const situacao=SITUACOES[pos.status]||["Situação não informada","#475569"];
-      const ocorrencia=window.OcorrenciasMapa?.porVeiculo(pos.prefixo,pos.origem);
-      const estilo=pos.prefixo+"|"+pos.status+"|"+pos.origem+"|"+(ocorrencia?.rotulo||"");
-      // O ícone recebe texto via DOM, inclusive prefixos cadastrados manualmente.
+      const cls=pos._cls, cat=CATEGORIAS[cls.cat], ocorrencia=pos._oc;
+      const estilo=[pos.prefixo,cls.cat,cls.marca,cls.atraso,pos.origem,ocorrencia?.rotulo||"",d.w].join("|");
       const criarIcone=()=>{
-        const label=document.createElement("span");
-        label.textContent=pos.prefixo;
-        label.style.backgroundColor=ocorrencia?.cor||situacao[1];
-        if(ocorrencia){
-          const simbolo=document.createElement("i");
-          simbolo.textContent=ocorrencia.simbolo;
-          simbolo.className="coop-ocorrencia-simbolo";
-          label.append(simbolo);
-        }
+        const label=el("span",{text:pos.prefixo});
+        label.style.backgroundColor=cat.cor;label.style.color=cat.texto;
+        if(cls.marca==="sem-sinal")label.classList.add("coop-sem-sinal");
+        const selo=ocorrencia?.simbolo||(cls.marca==="sem-sinal"?"?":cls.marca==="indisponivel"?"×":cls.marca==="fora-de-turno"?"–":cls.atraso?"!":"");
+        if(selo)label.append(el("i",{class:"coop-ocorrencia-simbolo",text:selo}));
         if(pos.origem==="gps")label.classList.add("coop-veiculo-gps");
         return L.divIcon({className:"coop-veiculo",html:label,iconSize:[d.w,d.h],iconAnchor:[d.w/2,d.h/2],popupAnchor:[0,-d.h/2]});
       };
+      const titulo=pos.prefixo+" · "+cat.rotulo+(cls.detalhe&&cls.detalhe!==cat.rotulo?" · "+cls.detalhe:"");
       let item=estado.marcadores.get(pos.veiculoId);
       if(!item){
-        const marker=L.marker(destino,{icon:criarIcone(),title:pos.prefixo+" · "+situacao[0],alt:"Veículo "+pos.prefixo})
-          .addTo(map).bindPopup(()=>ficha(item.pos,item.situacao));
-        const linha=L.polyline([], {color:"#435873",weight:1,opacity:.42,interactive:false}).addTo(map);
-        item={marker,linha,pos,situacao,estilo};estado.marcadores.set(pos.veiculoId,item);
+        const marker=L.marker(destino,{icon:criarIcone(),title:titulo,alt:"Veículo "+pos.prefixo})
+          .addTo(map).bindPopup(()=>ficha(item.pos,item.cls));
+        const linha=L.polyline([], {color:"#334155",weight:1.5,opacity:.6,interactive:false}).addTo(map);
+        item={marker,linha,pos,cls,estilo};estado.marcadores.set(pos.veiculoId,item);
       }else{
         item.marker.setLatLng(destino);
         if(item.estilo!==estilo){item.marker.setIcon(criarIcone());item.estilo=estilo;}
-        item.pos=pos;item.situacao=situacao;
-        if(item.marker.isPopupOpen())item.marker.setPopupContent(ficha(pos,situacao));
+        item.pos=pos;item.cls=cls;
+        if(item.marker.isPopupOpen())item.marker.setPopupContent(ficha(pos,cls));
       }
-      item.marker.getElement()?.setAttribute("aria-label","Veículo "+pos.prefixo+" · "+situacao[0]);
-      item.marker.getElement()?.setAttribute("title",pos.prefixo+" · "+situacao[0]);
+      item.marker.getElement()?.setAttribute("aria-label","Veículo "+titulo);
+      item.marker.getElement()?.setAttribute("title",titulo);
       item.linha.setLatLngs(Math.hypot(x-d.x,y-d.y)>6?[ancora,destino]:[]);
-      item.marker.setZIndexOffset(estado.foco===pos.veiculoId?1000:0);
+      item.marker.setZIndexOffset(estado.foco===pos.veiculoId?1000:individuais[i].leque?600:0);
     }
+
+    for(const g of agrupados){
+      const ll=[g.ancora.pos.lat,g.ancora.pos.lng];
+      const ids=new Set(g.membros.map(m=>m.pos.veiculoId));
+      const contagem={};for(const m of g.membros)contagem[m.pos._cls.cat]=(contagem[m.pos._cls.cat]||0)+1;
+      let acum=0;
+      const fatias=ORDEM.filter(k=>contagem[k]).map(k=>{const ini=acum;acum+=contagem[k]/g.membros.length*360;return CATEGORIAS[k].cor+" "+ini+"deg "+acum+"deg";});
+      const resumo=ORDEM.filter(k=>contagem[k]).map(k=>contagem[k]+" "+CATEGORIAS[k].rotulo.toLowerCase()).join(", ");
+      const html=el("span",{class:g.aberto?"coop-grupo aberto":"coop-grupo"},el("b",{text:g.aberto?"×":String(g.membros.length)}));
+      html.style.background="conic-gradient("+fatias.join(",")+")";
+      const tamanho=g.aberto?30:44;
+      const rotulo=g.aberto?"Recolher grupo de "+g.membros.length+" veículos":g.membros.length+" veículos neste ponto ("+resumo+"). Clique para expandir.";
+      const marker=L.marker(ll,{icon:L.divIcon({className:"coop-grupo-icone",html,iconSize:[tamanho,tamanho],iconAnchor:[tamanho/2,tamanho/2]}),
+        title:rotulo,alt:rotulo,keyboard:true,zIndexOffset:g.aberto?500:800}).addTo(map);
+      marker.on("click",e=>{
+        L.DomEvent.stopPropagation(e);
+        estado.foco=null;
+        estado.expandido=g.aberto?null:ids;
+        desenhar(map);
+      });
+      marker.on("keypress",e=>{if(e.originalEvent?.key==="Enter")marker.fire("click");});
+      marker.getElement()?.setAttribute("aria-label",rotulo);
+      marker.getElement()?.setAttribute("role","button");
+      marker.getElement()?.setAttribute("data-grupo",String(g.membros.length));
+      estado.grupos.set([...ids].join(","),marker);
+    }
+    atualizarAviso(map);
+  }
+
+  function atualizarContagens(estado,todos,visiveis){
+    if(!estado.ui)return;
+    const n={};for(const p of todos)n[p._cls.cat]=(n[p._cls.cat]||0)+1;
+    estado.ui.cats.forEach(c=>{c.n.textContent=String(n[c.k]||0);});
+    const f=estado.filtros, ativos=(ORDEM.length-f.cats.size)+(f.prefixo?1:0)+(f.sentido?1:0);
+    estado.ui.contagem.textContent=ativos?visiveis.length+"/"+todos.length:"";
+  }
+
+  // Aviso de fonte conforme o estado efetivo da transmissão. Também é
+  // replicado nas faixas da página marcadas com [data-aviso-fonte].
+  function textoAviso(estado, agora=Date.now()){
+    const t=estado.transmissao, hora=ms=>new Date(ms).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+    if(estado.real){
+      if(t.falha)return {tipo:"falha",texto:"GPS real · sem comunicação com o servidor"+(t.recebidoEm?" desde "+hora(t.recebidoEm):"")+". Exibindo as últimas posições conhecidas, em cinza."};
+      if(!t.recebidoEm)return {tipo:"neutro",texto:"GPS real · conectando ao servidor…"};
+      const lista=[...estado.posicoes.values()];
+      const ativos=lista.filter(p=>p.fresh!==false&&!["sem-sinal","indisponivel","fora-de-turno"].includes(p.status)).length;
+      const semSinal=lista.filter(p=>p.fresh===false||p.status==="sem-sinal").length;
+      const area=estado.rota.pad(0.5), fora=lista.filter(p=>!area.contains([p.lat,p.lng])).length;
+      if(!lista.length)return {tipo:"neutro",texto:"GPS real · nenhum veículo transmitindo no momento (consulta às "+hora(t.recebidoEm)+")."};
+      return {tipo:ativos?"real":"neutro",texto:"GPS real · "+ativos+" transmitindo agora"+(semSinal?" · "+semSinal+" sem sinal (última posição)":"")+
+        (fora?" · "+fora+" fora da área do percurso (use Localizar)":"")+" · consulta às "+hora(t.recebidoEm)+"."};
+    }
+    const rodando=t.ultimoTick&&agora-t.ultimoTick<12000;
+    if(rodando)return {tipo:"simulacao",texto:"Simulação em curso · posições calculadas pela escala do dia. Não é GPS real."};
+    if(t.ultimoTick)return {tipo:"simulacao",texto:"Simulação pausada · últimas posições simuladas às "+hora(t.ultimoTick)+". Não é GPS real."};
+    return {tipo:"simulacao",texto:"Simulação parada · veículos na posição de referência do terminal. Não é GPS real."};
+  }
+  function atualizarAviso(map){
+    const estado=map._coopFrota;if(!estado?.ui?.aviso)return;
+    const {tipo,texto}=textoAviso(estado);
+    if(estado.ui.aviso.textContent!==texto){estado.ui.aviso.textContent=texto;estado.ui.aviso.dataset.tipo=tipo;}
+    document.querySelectorAll("[data-aviso-fonte]").forEach(e=>{
+      const extra=e.getAttribute("data-aviso-fonte");
+      const novo=texto+(extra&&!estado.real?" "+extra:"");
+      if(e.textContent!==novo){e.textContent=novo;e.dataset.tipo=tipo;}
+    });
+  }
+
+  function informarTransmissao(map,info){
+    const estado=map?._coopFrota;if(!estado)return;
+    if(info.falha)estado.transmissao.falha=true;
+    else{estado.transmissao.falha=false;estado.transmissao.recebidoEm=Date.now();}
+    atualizarAviso(map);
   }
 
   function configurarFiltro(map,ids){
@@ -257,15 +562,17 @@
     const todos=Object.values(posicoes||{});
     const dados=todos.filter(p=>estado.real?p.origem==="gps":p.origem!=="gps");
     if(todos.length&&!dados.length)return;
+    if(!estado.real&&dados.length)estado.transmissao.ultimoTick=Date.now();
     estado.posicoes=new Map(dados.filter(p=>p.prefixo!=null && p.prefixo!=="" && Number.isFinite(p.lat)&&Number.isFinite(p.lng))
       .map(p=>[p.veiculoId,{...p,origem:estado.real?"gps":"simulacao",
         status:!estado.real&&p.atrasoMin>0&&p.status==="em-viagem"?"atrasado":p.status}]));
-    if(estado.real&&!estado.enquadrou&&estado.posicoes.size){
+    if(estado.real&&!estado.enquadrou&&estado.posicoes.size&&!estado.usuarioMoveu){
       estado.enquadrou=true;
-      map.fitBounds([...estado.posicoes.values()].map(p=>[p.lat,p.lng]),{padding:[48,48],maxZoom:16});
+      enquadrar(map);
     }
     desenhar(map);
   }
 
-  window.Mapa = { criar, atualizarFrota, configurarFiltro, distribuir };
+  window.Mapa = { criar, atualizarFrota, configurarFiltro, distribuir, agrupar, classificar, CATEGORIAS,
+    alternarTelaCheia, enquadrar, informarTransmissao, textoAviso };
 })();

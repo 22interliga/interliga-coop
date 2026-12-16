@@ -167,7 +167,7 @@ function renderTop(active){
   const navVisivel = user ? NAV.filter(([h]) => (PAGE_ROLES[h]||[]).includes(user.tipo)) : NAV;
   const nav = navVisivel.map(([h,t,ic])=>`<a href="${h}" class="${h===active?"active":""}">${icon(ic)}${t}</a>`).join("");
   const rightSide = user
-    ? `<span class="route-chip">${icon("user")}${esc(user.nome)}</span><button class="btn sm" id="logoutBtn">${icon("logout")}Sair</button>`
+    ? `<span class="route-chip" title="${esc(user.nome)}">${icon("user")}${esc(user.nome)}</span><button class="btn sm" id="logoutBtn" aria-label="Sair">${icon("logout")}<span class="rotulo">Sair</span></button>`
     : `<span class="route-chip">Intervalo ${COOP.INTERVALO_MIN}min · 1ª ${COOP.PRIMEIRA_SAIDA}</span><select class="rolepick" id="rolepick" title="Perfil ativo">${opts}</select>`;
   document.body.insertAdjacentHTML("afterbegin", `
     <div class="demo-ribbon">${icon("warn")}Ambiente de demonstração — dados fictícios, sem GPS real</div>
@@ -199,6 +199,24 @@ function renderTop(active){
     if(navMenu.classList.contains("open") && !navMenu.contains(e.target) && !navToggle.contains(e.target)) setNavOpen(false);
   });
   document.addEventListener("keydown", e => { if(e.key === "Escape" && navMenu.classList.contains("open")) { setNavOpen(false); navToggle.focus(); } });
+
+  // CMD005-C — cabeçalho compacto: em vez de esconder o menu abaixo de uma
+  // largura fixa (antes 1320px, o que recolhia até 2 itens num notebook),
+  // mede se a barra cabe na tela; só recolhe no botão de menu quando não cabe.
+  const topbar = navMenu.closest(".topbar");
+  let medindo = false;
+  function ajustarCabecalho(){
+    if(medindo) return; medindo = true;
+    const aberto = navMenu.classList.contains("open");
+    topbar.classList.remove("compacta");
+    const transborda = topbar.scrollWidth > topbar.clientWidth + 1 || navMenu.scrollWidth > navMenu.clientWidth + 1;
+    topbar.classList.toggle("compacta", transborda);
+    if(!transborda && aberto) setNavOpen(false);
+    medindo = false;
+  }
+  ajustarCabecalho();
+  addEventListener("resize", ajustarCabecalho);
+  document.fonts?.ready?.then(ajustarCabecalho);
 }
 
 /* toast */
@@ -242,20 +260,30 @@ async function boot(active, fn){
    previsão de chegada, última atualização — com filtro por status e
    legenda. Clicar numa linha centraliza o mapa (via callback onFocar).
    ============================================================ */
+// CMD005-C — cores padronizadas com o mapa: verde = em viagem (inclusive
+// atrasado), azul = aguardando saída, amarelo = congestionamento, vermelho =
+// pane ou ocorrência crítica, cinza = indisponível ou sem sinal.
 const STATUS_FROTA = {
-  "em-viagem":  { label:"Em viagem",    cor:"var(--go)",    chip:"go" },
-  "aguardando": { label:"Aguardando",   cor:"var(--warn)",  chip:"warn" },
-  "finalizado": { label:"Finalizado",   cor:"#98a2b2",      chip:"mut" },
-  "atrasado":   { label:"Atrasado",     cor:"var(--stop)",  chip:"stop" },
-  "indisponivel":{ label:"Indisponível",cor:"#5b6673",      chip:"mut" },
-  "sem-sinal":  { label:"Sem sinal",    cor:"#9a6300",      chip:"warn" },
-  "reserva":    { label:"Reserva",      cor:"var(--brand)", chip:"brand" },
-  "sem-registro":{ label:"Sem registro",cor:"#5b6673",      chip:"mut" },
+  "em-viagem":  { label:"Em viagem",    cor:"#15803d", chip:"go",    grupo:"viagem" },
+  "atrasado":   { label:"Em viagem · atrasado", cor:"#15803d", chip:"go", grupo:"viagem" },
+  "aguardando": { label:"Aguardando saída", cor:"#1d4ed8", chip:"brand", grupo:"aguardando" },
+  "finalizado": { label:"Viagem concluída", cor:"#1d4ed8", chip:"brand", grupo:"aguardando" },
+  "reserva":    { label:"Reserva",      cor:"#1d4ed8", chip:"brand", grupo:"aguardando" },
+  "indisponivel":{ label:"Indisponível",cor:"#6b7280", chip:"mut",   grupo:"indisponivel" },
+  "sem-sinal":  { label:"Sem sinal",    cor:"#6b7280", chip:"mut",   grupo:"indisponivel" },
+  "sem-registro":{ label:"Sem registro",cor:"#6b7280", chip:"mut",   grupo:"indisponivel" },
 };
+const LEGENDA_FROTA = [
+  ["#15803d","Verde","Em viagem (inclui atrasado)"],
+  ["#1d4ed8","Azul","Aguardando saída (inclui reserva e viagem concluída)"],
+  ["#facc15","Amarelo","Congestionamento informado"],
+  ["#b91c1c","Vermelho","Pane ou ocorrência crítica"],
+  ["#6b7280","Cinza","Indisponível, sem sinal ou sem registro"],
+];
 
 function frotaLegendaHTML(){
-  return `<div class="frota-legend">${Object.entries(STATUS_FROTA).map(([k,s])=>
-    `<span><i style="background:${s.cor}"></i>${s.label}</span>`).join("")}</div>`;
+  return `<div class="frota-legend">${LEGENDA_FROTA.map(([cor,nome,desc])=>
+    `<span><i style="background:${cor}"></i><b>${nome}</b>&nbsp;${desc}</span>`).join("")}</div>`;
 }
 
 // linhas: array de {veiculo, pessoa(motorista), proprietario, status,

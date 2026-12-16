@@ -59,7 +59,7 @@
 
   <!-- CENTRAL DE CONTROLE (mapa + tabela de frota) -->
   <div class="panel" id="mapa">
-    <div class="banner">Posição <b>simulada</b> a partir da escala do dia — não é GPS real (CMD001-B/CMD002).</div>
+    <div class="banner" data-aviso-fonte="">Posição <b>simulada</b> a partir da escala do dia — não é GPS real (CMD001-B/CMD002).</div>
     <div class="card mb">
       <div class="card-h"><h3>Mapa operacional</h3>
         <div class="btn-row">
@@ -172,6 +172,8 @@ boot("operacao.html", async ()=>{
   $("#filtroStatus").onchange = () => renderFrota();
 
   $("#fsBtn").onclick = () => {
+    // CMD005-C: tela cheia do próprio mapa (TV/tablet), com recurso para iPhone.
+    if(mapaOp) return Mapa.alternarTelaCheia(mapaOp);
     const el = $("#mapa .card:first-of-type");
     if(!document.fullscreenElement) el.requestFullscreen?.().catch(()=>toast("Tela cheia não suportada neste navegador","stop"));
     else document.exitFullscreen();

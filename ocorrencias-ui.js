@@ -1,7 +1,9 @@
 (function(){
   const tipos={
-    quebra:["Carro quebrou","⚒","#843c12"], congestionamento:["Congestionamento","≋","#805400"],
-    acidente:["Acidente na via","!","#a22133"], outra:["Outra ocorrência","+","#534075"],
+    // CMD005-C: cores alinhadas à legenda do mapa (vermelho = pane ou
+    // ocorrência crítica, amarelo = congestionamento).
+    quebra:["Carro quebrou","⚒","#b91c1c"], congestionamento:["Congestionamento","≋","#ca8a04"],
+    acidente:["Acidente na via","!","#b91c1c"], outra:["Outra ocorrência","+","#534075"],
   };
   const localKey="coop_ocorrencias_demo_cmd005";
   const nome=k=>tipos[k]?.[0]||"Ocorrência";
@@ -14,7 +16,7 @@
       const o=ativos.find(x=>x.vehicle===prefixo);
       if(!o||!tipos[o.kind])return null;
       const [rotulo,simbolo,cor]=tipos[o.kind];
-      return {rotulo,simbolo,cor};
+      return {rotulo,simbolo,cor,kind:o.kind};
     },
   };
   function iniciar(){

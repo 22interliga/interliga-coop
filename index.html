@@ -46,7 +46,7 @@
 
   <!-- CENTRAL DE CONTROLE -->
   <div class="panel" id="mapa">
-    <div class="banner">Posição <b>simulada</b> a partir da escala do dia — não é rastreamento GPS real. Serve para demonstrar o painel antes de haver app de motorista enviando localização real.</div>
+    <div class="banner" data-aviso-fonte="">Posição <b>simulada</b> a partir da escala do dia — não é rastreamento GPS real. Serve para demonstrar o painel antes de haver app de motorista enviando localização real.</div>
     <div class="card mb">
       <div class="card-h"><h3>Mapa operacional em tempo real</h3>
         <div class="btn-row">
@@ -187,6 +187,8 @@ boot("index.html", async ()=>{
   $("#filtroStatus").onchange = () => renderFrota();
 
   $("#fsBtn").onclick = () => {
+    // CMD005-C: tela cheia do próprio mapa (TV/tablet), com recurso para iPhone.
+    if(mapaAdm) return Mapa.alternarTelaCheia(mapaAdm);
     const el = $("#mapa .card:first-of-type");
     if(!document.fullscreenElement) el.requestFullscreen?.().catch(()=>toast("Tela cheia não suportada neste navegador","stop"));
     else document.exitFullscreen();

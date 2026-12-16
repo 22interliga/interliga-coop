@@ -80,12 +80,14 @@
       let frota, posicoes;
       try{ ({frota,posicoes} = await obterPosicoes()); }
       catch(e){
+        window.Mapa?.informarTransmissao?.(map,{falha:true});
         window.Mapa?.atualizarFrota(map,Object.fromEntries(Object.entries(anteriores).map(([id,p])=>[
           id,{...p,fresh:false,velocidadeKmh:null,status:"sem-sinal"},
         ])));
         return;
       }
       anteriores=posicoes;
+      window.Mapa?.informarTransmissao?.(map,{falha:false});
       window.Mapa?.atualizarFrota(map, posicoes);
       if(listaId) renderLista(listaId, frota);
     };

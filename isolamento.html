@@ -12,7 +12,12 @@
   .hdr h1{ margin:0;font-size:22px }
   .hdr p{ margin:8px 0 0;color:#cfd8f5;font-size:13px;line-height:1.5 }
   .cols{ display:grid;grid-template-columns:1fr 1fr;gap:20px }
-  @media(max-width:860px){ .cols{ grid-template-columns:1fr } }
+  @media(max-width:860px){ .cols{ grid-template-columns:minmax(0,1fr) } }
+  /* CMD005-C: sem rolagem horizontal no celular (prefixos longos quebram a linha). */
+  .cols > *{ min-width:0 }
+  .card,.keys,.prefix,code{ overflow-wrap:anywhere }
+  .row input{ min-width:0 }
+  @media(max-width:520px){ .wrap{ padding:14px } }
   .card{ background:#fff;border-radius:12px;padding:20px;border:2px solid var(--hair) }
   .card.a{ border-color:#2a3f86 }
   .card.b{ border-color:#c2410c }

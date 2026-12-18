@@ -233,6 +233,9 @@
     return fila.some(f => (f.viagemNum||1) > 1 || f.paradas.some(p => p.real || (p.registros && p.registros.length)));
   }
   async function ancorarDemoSeNecessario(dateStr, agora = Date.now()){
+    // CMD005-F: no acesso real sincronizado a escala é a da cooperativa —
+    // nunca é deslocada pela demonstração.
+    if(window.COOP?.SYNC_REAL) return { ancorada:false, motivo:"acesso-real" };
     let fila = await FILA.get(dateStr);
     if(!fila.length) fila = await FILA.build(dateStr, COOP.ROTA_PADRAO);
     if(!fila.length) return { ancorada:false, motivo:"sem-fila" };
@@ -268,6 +271,11 @@
   let handle = null;
   function start(dateStr, onUpdate){
     stop();
+    // CMD005-F: com dados reais as posições vêm só do GPS real (gps-real.js);
+    // a simulação não roda e não grava nada. As telas seguem atualizando
+    // pelo próprio intervalo e pela sincronização.
+    // (sem chamar onUpdate: uma lista vazia apagaria do mapa as posições GPS.)
+    if(window.COOP?.SYNC_REAL) return { stop };
     const loop = async () => { const c = await tick(dateStr); if(onUpdate) onUpdate(c); };
     ancorarDemoSeNecessario(dateStr).then(loop);
     handle = setInterval(loop, 4000);

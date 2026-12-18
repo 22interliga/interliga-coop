@@ -1,4 +1,5 @@
 import { ocorrencias } from './ocorrencias.mjs';
+import { dados, dispositivosTv, autenticarDispositivo, TOKEN_TV } from './sincronizacao.mjs';
 
 const dayMs = 86400000;
 const utcDay = t => new Date(t).toISOString().slice(0,10);
@@ -31,13 +32,13 @@ const retention = env => Math.max(1,Math.min(24,Number(env.RETENTION_HOURS)||24)
 const validNumber = (x,max) => Number.isFinite(x)&&Math.abs(x)<=max;
 const quotaResponse = () => error('Limite gratuito de GPS atingido para este veículo.',429);
 
-async function input(request){
+async function input(request,limite=8192){
   const decoder=new TextDecoder();
   let bytes=0, raw='';
   if(!request.body) return {};
   for await(const chunk of request.body){
     bytes+=chunk.length;
-    if(bytes>8192)throw new Error('Corpo excede o limite.');
+    if(bytes>limite)throw new Error('Corpo excede o limite.');
     raw+=decoder.decode(chunk,{stream:true});
   }
   return JSON.parse(raw+decoder.decode());
@@ -66,20 +67,38 @@ export async function route(request,env,now=Date.now()){
     const data=await input(request);
     if(typeof data.name!=='string'||typeof data.password!=='string'||!/^[a-f0-9]{48}$/.test(data.password))
       return error('Credenciais inválidas.',401);
-    const u=await query('SELECT name,role,digest FROM users WHERE name=?',data.name).first();
+    const u=await query('SELECT name,tenant,role,digest FROM users WHERE name=?',data.name).first();
     const hash=await sha(data.name+'\0'+data.password);
     if(!u||u.digest!==hash)return error('Credenciais inválidas.',401);
     const token=hex(crypto.getRandomValues(new Uint8Array(32)));
     const expiry=now+8*3600000;
     await query('INSERT INTO sessions VALUES(?,?,?)',await sha(token),u.name,expiry).run();
-    return json({token,role:u.role,exp:expiry});
+    return json({token,role:u.role,exp:expiry,tenant:u.tenant});
   }
   const auth=request.headers.get('Authorization')||'';
-  if(!/^Bearer [a-f0-9]{64}$/.test(auth))return error('Sessão inválida ou vencida.',401);
-  const digest=await sha(auth.slice(7));
-  if(!(await env.API_LIMIT.limit({key:digest})).success)return error('Frequência máxima excedida. Tente novamente.',429);
-  const u=await query('SELECT u.name,u.tenant,u.role FROM sessions s JOIN users u ON u.name=s.name WHERE s.digest=? AND s.expiry>?',digest,now).first();
-  if(!u)return error('Sessão inválida ou vencida.',401);
+  const bearer=auth.startsWith('Bearer ')?auth.slice(7):'';
+  let u, digest;
+  if(TOKEN_TV.test(bearer)){
+    // CMD005-F: credencial exclusiva de aparelho do painel TV — somente
+    // leitura, revogável, validade configurável (ver sincronizacao.mjs).
+    digest=await sha(bearer);
+    if(!(await env.API_LIMIT.limit({key:digest})).success)return error('Frequência máxima excedida. Tente novamente.',429);
+    u=await autenticarDispositivo(bearer,{query,now,sha});
+    if(!u)return error('Credencial do painel TV inválida, vencida ou revogada.',401);
+    if(method!=='GET')return error('Credencial do painel TV é somente leitura.',403);
+  }else{
+    if(!/^[a-f0-9]{64}$/.test(bearer))return error('Sessão inválida ou vencida.',401);
+    digest=await sha(bearer);
+    if(!(await env.API_LIMIT.limit({key:digest})).success)return error('Frequência máxima excedida. Tente novamente.',429);
+    u=await query('SELECT u.name,u.tenant,u.role FROM sessions s JOIN users u ON u.name=s.name WHERE s.digest=? AND s.expiry>?',digest,now).first();
+    if(!u)return error('Sessão inválida ou vencida.',401);
+  }
+  if(path==='/sessao'&&method==='GET')
+    return json({name:u.name,tenant:u.tenant,role:u.role,dispositivo:u.device?{id:u.device,nome:u.deviceName}:null});
+  if(path.startsWith('/dados/'))
+    return dados({path,method,url,u,query,batch:cmds=>env.DB.batch(cmds),now,input:()=>input(request,512*1024),json,error});
+  if(path.startsWith('/tv/dispositivos'))
+    return dispositivosTv({path,method,u,query,now,input:()=>input(request),json,error,hex,sha});
   if(['/ocorrencias','/ocorrencias/normalizar','/ocorrencias/confirmar'].includes(path))
     return ocorrencias({path,method,url,u,query,now,input:()=>input(request),json,error});
   if(path==='/logout'&&method==='POST'){

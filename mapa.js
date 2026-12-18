@@ -483,6 +483,13 @@
       const fatias=ORDEM.filter(k=>contagem[k]).map(k=>{const ini=acum;acum+=contagem[k]/g.membros.length*360;return CATEGORIAS[k].cor+" "+ini+"deg "+acum+"deg";});
       const resumo=ORDEM.filter(k=>contagem[k]).map(k=>contagem[k]+" "+CATEGORIAS[k].rotulo.toLowerCase()).join(", ");
       const html=el("span",{class:g.aberto?"coop-grupo aberto":"coop-grupo"},el("b",{text:g.aberto?"×":String(g.membros.length)}));
+      // CMD005-F: grupo fechado mostra também até 3 prefixos dos veículos que
+      // estão ali (ordem numérica), ancorado na posição real de um membro —
+      // nenhum rótulo ganha coordenada inventada.
+      if(!g.aberto){
+        const pfx=g.membros.map(m=>String(m.pos.prefixo)).sort((a,b)=>a.localeCompare(b,"pt-BR",{numeric:true}));
+        html.append(el("small",{class:"coop-grupo-pfx",text:pfx.slice(0,3).join(" · ")+(pfx.length>3?" +"+(pfx.length-3):"")}));
+      }
       html.style.background="conic-gradient("+fatias.join(",")+")";
       const tamanho=g.aberto?30:44;
       const rotulo=g.aberto?"Recolher grupo de "+g.membros.length+" veículos":g.membros.length+" veículos neste ponto ("+resumo+"). Clique para expandir.";

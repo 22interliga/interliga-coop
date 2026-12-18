@@ -6,7 +6,9 @@
    ============================================================ */
 (function(){
   const C = window.COOP;
-  const key = col => C.COL + col;
+  // CMD005-F: COL_DADOS (só no acesso real sincronizado) separa a réplica
+  // da cooperativa real da demonstração; sem ele, nada muda.
+  const key = col => (C.COL_DADOS || C.COL) + col;
   const useFS = () => C.USE_FIRESTORE && window.firebase && firebase.apps.length;
 
   function fs(){ return firebase.firestore(); }
@@ -210,7 +212,10 @@
         });
         return {
           ...anterior,
-          id: anterior?.id || DB.uid(),
+          // CMD005-F: no acesso sincronizado o id é o do veículo, para dois
+          // aparelhos montando a fila do mesmo dia gerarem o MESMO documento
+          // (o segundo recebe conflito e adota o do primeiro, sem duplicar).
+          id: anterior?.id || (C.SYNC_REAL ? v.id : DB.uid()),
           veiculoId: v.id,
           filaPosicao: anterior?.filaPosicao ?? (proximaPosicaoLivre++),
           rotaId: rota.id,

@@ -65,13 +65,24 @@ const ROTA_PADRAO = COOP.ROTA_PADRAO;
    aqui, isolada por cooperativa via COOP.COL (mesma lógica do DB/localStorage). */
 function getConfig(){
   try{
-    const salvo = JSON.parse(localStorage.getItem(COOP.COL+"config")||"null");
+    // CMD005-F: com sincronização real a configuração é o documento
+    // config/geral da cooperativa (coleção), na réplica própria dela.
+    const bruto = JSON.parse(localStorage.getItem((COOP.COL_DADOS||COOP.COL)+"config")||"null");
+    const salvo = Array.isArray(bruto) ? (bruto.find(o=>o && o.id==="geral") || null) : bruto;
     return { INTERVALO_MIN:COOP.INTERVALO_MIN, PRIMEIRA_SAIDA:COOP.PRIMEIRA_SAIDA,
       TOLERANCIA_MIN:COOP.TOLERANCIA_MIN, INTERVALO_PARADA_MIN:COOP.INTERVALO_PARADA_MIN,
       ...(salvo||{}) };
   }catch(e){ return COOP; }
 }
-function setConfig(cfg){ localStorage.setItem(COOP.COL+"config", JSON.stringify(cfg)); }
+function setConfig(cfg){
+  if(COOP.SYNC_REAL){
+    const { id, ...limpo } = cfg || {};
+    localStorage.setItem((COOP.COL_DADOS||COOP.COL)+"config", JSON.stringify([{ ...limpo, id:"geral" }]));
+    window.CoopSync?.gravarConfig(limpo);
+    return;
+  }
+  localStorage.setItem(COOP.COL+"config", JSON.stringify(cfg));
+}
 
 /* CMD003 seção 02/07 — "resumo financeiro autorizado, com opção de ocultar
    valores": preferência por cooperativa (COOP.COL), persistida, igual ao
@@ -96,7 +107,20 @@ function setRole(r){ localStorage.setItem(COOP.COL+"role", r); }
 /* Session / Login */
 function setUser(user){ localStorage.setItem(COOP.COL+"user", JSON.stringify(user)); }
 function getUser(){ try{ return JSON.parse(localStorage.getItem(COOP.COL+"user"))||null; }catch(e){ return null; } }
-function logout(){ localStorage.removeItem(COOP.COL+"user"); location.href="login.html"; }
+function logout(){
+  localStorage.removeItem(COOP.COL+"user");
+  const ir = () => { location.href="login.html"; };
+  // CMD005-F: no acesso real, encerra a sessão no servidor e apaga a réplica
+  // da cooperativa deste aparelho (avisando se há alterações não enviadas).
+  if(window.GPSReal?.ativo?.()){
+    const pend = window.CoopSync?.pendentes?.() || 0;
+    if(pend && !confirm(pend+" alteração(ões) ainda não foram enviadas ao servidor. Sair mesmo assim e descartá-las?")) return;
+    window.CoopSync?.limpar?.();
+    window.GPSReal.sair().finally(ir);
+    return;
+  }
+  ir();
+}
 function requireLogin(){ if(!getUser()) { location.href="login.html"; throw new Error("Not logged in"); } }
 
 /* CMD002 seção 08 — perfis e segurança: cada página tem os perfis

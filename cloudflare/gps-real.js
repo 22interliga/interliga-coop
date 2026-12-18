@@ -20,7 +20,16 @@
     operacao:"operacao.html", presidente:"presidente.html", tv:"painel-tv.html",
   };
 
-  function sessao(){ try{ return JSON.parse(sessionStorage.getItem(KEY)) || null; }catch(e){ return null; } }
+  const KEY_TV = "interligaCoopTvDispositivo";
+  // CMD005-F: sem login, o painel TV pode estar pareado com uma credencial
+  // exclusiva do aparelho (somente leitura, revogável, guardada só neste
+  // aparelho) — funciona o expediente inteiro sem novo login a cada 8 h.
+  function dispositivo(){ try{ const d = JSON.parse(localStorage.getItem(KEY_TV)); return d && d.token ? d : null; }catch(e){ return null; } }
+  function sessao(){
+    try{ const s = JSON.parse(sessionStorage.getItem(KEY)); if(s) return s; }catch(e){ /* segue */ }
+    const d = dispositivo();
+    return d ? { token:d.token, role:"tv", exp:Number.MAX_SAFE_INTEGER, name:d.nome||"Painel TV", tenant:d.tenant, dispositivo:true } : null;
+  }
   function ativo(){ const s = sessao(); return !!(s && s.exp > Date.now()); }
   function token(){ return sessao()?.token || ""; }
   function papel(){ return sessao()?.role || ""; }
@@ -38,13 +47,14 @@
 
   async function login(usuario, senha){
     const resposta = await chamar("/login", { name:usuario, password:senha });
-    sessionStorage.setItem(KEY, JSON.stringify({ token:resposta.token, role:resposta.role, exp:resposta.exp, name:usuario }));
+    sessionStorage.setItem(KEY, JSON.stringify({ token:resposta.token, role:resposta.role, exp:resposta.exp, name:usuario, tenant:resposta.tenant }));
     const tipo = ROLE_TIPO[resposta.role] || "Painel TV"; // papel desconhecido nunca vira administrador
     if(typeof setUser === "function") setUser({ id:usuario, nome:"Piloto GPS real · "+usuario, tipo, real:true });
     location.href = ROLE_HOME[resposta.role] || "login.html";
   }
 
   async function sair(){
+    if(sessao()?.dispositivo) return; // credencial do aparelho só sai pela revogação na Operação/Presidência
     try{ if(token()) await chamar("/logout", {}); }catch(e){ /* sessão já pode ter expirado no servidor */ }
     sessionStorage.removeItem(KEY);
   }
@@ -126,7 +136,11 @@
     faixa.id = "gpsRealFaixa";
     faixa.classList.remove("demo-ribbon");
     faixa.style.cssText = "background:#fff4da;border-bottom:1px solid #e8c874;padding:6px 14px;font-size:12px;font-weight:400;text-align:left;color:#5a4418;display:block";
-    faixa.innerHTML = "<b>Piloto GPS real ativo</b> — PILOTO-01/02/03: autenticação, turno e GPS reais. Fila, financeiro, cadastro e fiscalização aqui continuam em demonstração.";
+    // CMD005-F: fila, escalas, cadastros, fiscalização e financeiro agora são
+    // os dados reais da cooperativa, sincronizados entre aparelhos (D1).
+    faixa.innerHTML = sessao()?.dispositivo
+      ? "<b>Painel TV · acesso do aparelho (somente leitura)</b> — dados reais da cooperativa e GPS real dos veículos piloto."
+      : "<b>Piloto real ativo</b> — dados operacionais da cooperativa sincronizados entre aparelhos e GPS real dos veículos piloto. A demonstração fica separada.";
     return true;
   }
   function rotular(){
@@ -137,5 +151,6 @@
   }
   rotular();
 
-  window.GPSReal = { ativo, papel, login, sair, acompanhar, parar, autorizarTurno, encerrarTurno, chamar, token, obterPosicoes };
+  window.GPSReal = { ativo, papel, login, sair, acompanhar, parar, autorizarTurno, encerrarTurno, chamar, token, obterPosicoes,
+    dispositivo: () => Boolean(sessao()?.dispositivo) };
 })();

@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
 /* CMD004-E (correção) — a interface publicada antes era só o painel-gps.html
    mínimo. Agora o Worker serve a interface comercial completa aprovada no
@@ -23,6 +23,7 @@ const copiarDireto = [
 ];
 for (const nome of copiarDireto) copyFileSync(new URL(nome, root), new URL(nome, assets));
 copyFileSync(new URL('gps-real.js', import.meta.url), new URL('gps-real.js', assets));
+copyFileSync(new URL('sync-real.js', import.meta.url), new URL('sync-real.js', assets));
 
 // Alguns arquivos da candidata estão em LF, outros em CRLF (histórico misto
 // de edições) — a âncora tolera \r opcional antes de cada \n para não
@@ -234,4 +235,20 @@ patch('presidente.html', [[
   'const mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);\n  window.GPSReal?.acompanhar(mapa);',
 ]]);
 
-console.log('Assets preparados em cloudflare/assets/ (interface comercial completa + ponte GPSReal).');
+/* CMD005-F — sincronização centralizada: TODA página com dados (db.js)
+   recebe sync-real.js logo depois de db.js (antes de app.js e do script da
+   página) e gps-real.js, para que, com sessão real, os módulos operacionais
+   usem a réplica sincronizada da cooperativa. Sem sessão real os dois não
+   fazem nada. isolamento.html fica de fora: ela troca prefixos de propósito
+   para demonstrar o isolamento da demonstração. */
+const tagDb = /<script src="db\.js"><\/script>/;
+for (const nome of readdirSync(assets).filter(n => n.endsWith('.html') && n !== 'isolamento.html')) {
+  const alvo = new URL(nome, assets);
+  let html = readFileSync(alvo, 'utf8');
+  if (!tagDb.test(html) || html.includes('sync-real.js')) continue;
+  const extra = '<script src="sync-real.js"></script>' + (html.includes('gps-real.js') ? '' : '\n<script src="gps-real.js"></script>');
+  html = html.replace(tagDb, m => m + '\n' + extra);
+  writeFileSync(alvo, html);
+}
+
+console.log('Assets preparados em cloudflare/assets/ (interface comercial completa + ponte GPSReal + sincronização real).');

@@ -420,3 +420,8 @@ html.coop-sem-rolagem,html.coop-sem-rolagem body{overflow:hidden}
   .coop-mapa-rodape{max-width:calc(100% - 20px)}
   .coop-mapa-aviso{font-size:10.5px;padding:3px 6px}
 }
+/* CMD005-F: prefixos visíveis também no grupo (abaixo do círculo). */
+.coop-grupo{position:relative}
+.coop-grupo-pfx{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px;white-space:nowrap;
+  background:#0f2546;color:#fff;border:1px solid #ffffffb0;border-radius:6px;padding:1px 5px;font:800 11px/1.3 var(--font);
+  font-variant-numeric:tabular-nums;box-shadow:0 1px 4px #0f1d3288;pointer-events:none}

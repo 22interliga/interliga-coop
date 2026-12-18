@@ -249,7 +249,7 @@
       const contagem=el("span",{class:"coop-mapa-badge"});
       const btnFiltros=el("button",{type:"button",class:"coop-mapa-btn","aria-expanded":"false",title:"Filtrar veículos"},el("span",{text:"Filtros"}),contagem);
       const btnPercurso=el("button",{type:"button",class:"coop-mapa-btn",title:"Enquadrar todo o percurso Candeias–Madre de Deus"},el("span",{text:"Percurso"}));
-      const btnCheia=el("button",{type:"button",class:"coop-mapa-btn",title:"Mapa em tela cheia","aria-pressed":"false"},el("span",{text:"Tela cheia"}));
+      const btnCheia=el("button",{type:"button",class:"coop-mapa-btn coop-mapa-btn-cheia",title:"Mapa em tela cheia","aria-pressed":"false"},el("span",{text:"Tela cheia"}));
       const cats=ORDEM.map(k=>{
         const cb=el("input",{type:"checkbox",checked:"",value:k});
         cb.onchange=()=>{cb.checked?estado.filtros.cats.add(k):estado.filtros.cats.delete(k);estado.expandido=null;desenhar(map);};

@@ -127,3 +127,25 @@ test('Worker: teto de três slots e 3.000 amostras únicas por veículo/dia, ret
   assert.match(await presidenteResp.text(),/data-pagina="\/presidente\.html"/);
   assert.equal((await f.req('/frota')).status,401);
 });
+
+// CMD005-E (item 11) — a conta do painel TV é só de exibição: lê a frota e as
+// ocorrências do próprio tenant, mas não cria turno, viagem nem ocorrência,
+// não normaliza nem confirma ocorrência e não lê cotas.
+test('CMD005-E: conta do painel TV é somente leitura e isolada por tenant',async t=>{
+  const f=fixture(t);
+  const [owner,tv,other]=await Promise.all(['dono','tv','outro'].map(f.login));
+  const spec={vehicle:'001',driver:'mot',start:f.now()-1000,end:f.now()+120000,direction:'ida'};
+  const shift=await (await f.req('/turnos',owner,spec)).json();
+  assert.equal((await f.req('/frota',tv)).status,200);
+  assert.equal((await (await f.req('/frota',tv)).json()).length,1);
+  assert.deepEqual(await (await f.req('/frota',other)).json(),[]);
+  assert.equal((await f.req('/ocorrencias',tv)).status,200);
+  const id=randomUUID();
+  for(const [path,data] of [
+    ['/turnos',spec],['/turnos/encerrar',{id:shift.id}],['/viagem',{id:shift.id,action:'iniciar'}],
+    ['/gps',{shift:shift.id,id,captured:f.now(),lat:-12,lon:-38,accuracy:3}],
+    ['/ocorrencias',{id,shift:shift.id,kind:'outra',captured:f.now()}],
+    ['/ocorrencias/normalizar',{id,key:randomUUID()}],['/ocorrencias/confirmar',{id}],
+  ]) assert.equal((await f.req(path,tv,data)).status,403,path);
+  assert.equal((await f.req('/cotas',tv)).status,403);
+});

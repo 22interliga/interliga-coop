@@ -106,6 +106,9 @@ function requireLogin(){ if(!getUser()) { location.href="login.html"; throw new 
 const HOME_POR_PERFIL = {
   "Administrador":"index.html", "Presidente":"presidente.html", "Supervisor":"operacao.html",
   "Fiscal":"fiscal.html", "Proprietário":"proprietario.html", "Motorista":"motorista.html",
+  // CMD005-E: conta institucional do painel TV (piloto) só abre o painel TV —
+  // nenhuma página administrativa a aceita (não está em PAGE_ROLES).
+  "Painel TV":"painel-tv.html",
 };
 const PAGE_ROLES = {
   "index.html":        ["Administrador"],
@@ -265,7 +268,7 @@ async function boot(active, fn){
 // pane ou ocorrência crítica, cinza = indisponível ou sem sinal.
 const STATUS_FROTA = {
   "em-viagem":  { label:"Em viagem",    cor:"#15803d", chip:"go",    grupo:"viagem" },
-  "atrasado":   { label:"Em viagem · atrasado", cor:"#15803d", chip:"go", grupo:"viagem" },
+  "atrasado":   { label:"Em viagem · atrasado", cor:"#15803d", chip:"warn", grupo:"viagem" }, // CMD005-E: chip âmbar para o atraso não se confundir com "Em viagem" (no mapa continua verde, como na legenda)
   "aguardando": { label:"Aguardando saída", cor:"#1d4ed8", chip:"brand", grupo:"aguardando" },
   "finalizado": { label:"Viagem concluída", cor:"#1d4ed8", chip:"brand", grupo:"aguardando" },
   "reserva":    { label:"Reserva",      cor:"#1d4ed8", chip:"brand", grupo:"aguardando" },
@@ -305,7 +308,7 @@ function frotaTabelaHTML(linhas, filtroStatus){
         <td class="num">${esc(l.saida||"—")}</td>
         <td class="num">${l.decorridoAB!=null? l.decorridoAB+"min" : "—"}</td>
         <td class="num">${esc(l.previsaoChegada||"—")}</td>
-        <td><span class="chip ${st.chip}"><i></i>${st.label}</span></td>
+        <td><span class="chip ${st.chip}"><i></i>${rotuloStatusFrota(l)}</span></td>
         <td>${l.atualizadaEm? new Date(l.atualizadaEm).toLocaleTimeString("pt-BR") : "—"}</td>
       </tr>`;
     }).join("")}</tbody></table></div>`;
@@ -481,17 +484,32 @@ function montarLinhasFrota(veiculos, filaDoDia, pessoas, posicoesSim, data, cond
       sentido: row?.sentido==="volta" ? "Madre de Deus → Candeias" : COOP.ROTA,
       atualizadaEm: sim?.atualizadaEm || null,
       atrasoMin: sim?.atrasoMin || 0,
+      // CMD005-E: de onde vem o status — "registro" (check-in/saída real
+      // gravada), "simulacao" (posição calculada pela escala) ou "escala"
+      // (sem simulação nem registro). Permite às telas dizer "Concluída ·
+      // simulação" em vez de "Viagem concluída" com a coluna Real vazia.
+      origemStatus: row && (row.paradas.every(p=>p.real) || row.paradas[0].real) ? "registro" : sim ? "simulacao" : "escala",
     };
   });
+}
+
+// CMD005-E — rótulo da situação dizendo a ORIGEM quando importa: uma viagem
+// "concluída" só pela escala simulada (sem check-in nem saída registrada)
+// não pode parecer um registro real com a coluna "Real" vazia.
+function rotuloStatusFrota(linha){
+  const st = STATUS_FROTA[linha?.status] || STATUS_FROTA.aguardando;
+  if(linha?.status==="finalizado" && linha.origemStatus!=="registro") return "Concluída · simulação";
+  return st.label;
 }
 
 function frotaKpisHTML(linhas){
   const cont = k => linhas.filter(l=>l.status===k).length;
   const kpis = [
     ["Frota cadastrada", linhas.length], ["Disponível", linhas.length-cont("indisponivel")],
-    ["Em viagem", cont("em-viagem")],
+    ["Em viagem", cont("em-viagem")+cont("atrasado")], // CMD005-E: atrasado também está em viagem
     ["Aguardando", cont("aguardando")],
     ["Atrasados", cont("atrasado")],
+    ["Concluídas", cont("finalizado")], // CMD005-E: antes não entravam em nenhum indicador
     ["Indisponível", cont("indisponivel")],
     ["Sem sinal", cont("sem-sinal")],
   ];

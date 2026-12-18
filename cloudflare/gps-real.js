@@ -10,7 +10,10 @@
   const KEY = "interligaCoopRealAuth";
   const ROLE_TIPO = {
     motorista:"Motorista", proprietario:"Proprietário", fiscal:"Fiscal",
-    operacao:"Supervisor", presidente:"Presidente", tv:"Administrador",
+    // CMD005-E (item 11): a conta do painel TV é só de exibição. Antes virava
+    // "Administrador" na interface local e podia abrir as telas de gestão;
+    // agora é o perfil "Painel TV", que só tem o painel TV como página.
+    operacao:"Supervisor", presidente:"Presidente", tv:"Painel TV",
   };
   const ROLE_HOME = {
     motorista:"motorista.html", proprietario:"proprietario.html", fiscal:"fiscal.html",
@@ -36,7 +39,7 @@
   async function login(usuario, senha){
     const resposta = await chamar("/login", { name:usuario, password:senha });
     sessionStorage.setItem(KEY, JSON.stringify({ token:resposta.token, role:resposta.role, exp:resposta.exp, name:usuario }));
-    const tipo = ROLE_TIPO[resposta.role] || "Administrador";
+    const tipo = ROLE_TIPO[resposta.role] || "Painel TV"; // papel desconhecido nunca vira administrador
     if(typeof setUser === "function") setUser({ id:usuario, nome:"Piloto GPS real · "+usuario, tipo, real:true });
     location.href = ROLE_HOME[resposta.role] || "login.html";
   }

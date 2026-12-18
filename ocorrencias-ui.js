@@ -39,7 +39,13 @@
       </form><div data-avisos role="status" aria-live="polite"></div><div data-lista></div>
       ${motorista?'<p class="hint">Use somente com o veículo parado em segurança.</p><label>Observação (opcional)<textarea class="input" data-nota maxlength="240"></textarea></label><div data-botoes></div>':""}
       </div>`;
-    document.body.append(card);
+    // CMD005-E: onde a página reserva um lugar (abaixo do mapa, ou na barra
+    // do painel TV), as Ocorrências ficam ali, no fluxo da página, em vez de
+    // flutuar fixas por cima do mapa. Sem lugar reservado, mantém o botão
+    // fixo no canto (telas sem mapa: Fiscal e Motorista).
+    const local=document.querySelector("[data-ocorrencias-local]");
+    if(local){card.classList.add("em-linha");local.append(card);}
+    else document.body.append(card);
     const q=s=>card.querySelector(s), aviso=q("[data-avisos]"), form=q("[data-filtros]");
     const formatar=t=>t?new Date(t).toLocaleString("pt-BR"):"—";
     let filtradas=[], executando=false;

@@ -212,19 +212,57 @@
   // dia ancorada em "agora - 2min" só para fins de demonstração. Se a janela
   // real ainda está ativa (ex.: testando de manhã, perto do horário real),
   // a escala real não é tocada.
-  async function ancorarDemoSeNecessario(dateStr){
-    const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
+  //
+  // CMD005-E — defeito real corrigido: desde o CMD003, FILA.build() é
+  // idempotente e PRESERVA o previsto já gravado, então a chamada antiga
+  // FILA.build(..., T.now()-2) não reancorava mais nada. Resultado observado
+  // na homologação de 16/12: depois de ~11h toda a frota aparecia como
+  // "Viagem concluída" com "Real —" e nenhum veículo em movimento.
+  // Agora a reancoragem desloca só os horários PREVISTOS das viagens,
+  // preservando ordem da fila, liberações, penalidades e sentido; e só
+  // acontece se o dia não tiver NENHUM registro real (check-in do fiscal,
+  // saída liberada pela Operação ou 2ª viagem) — dado real nunca é tocado.
+  // O relógio continua sempre o real (Date.now()); o que é "simulado" é a
+  // escala de demonstração, cuja base fica registrada para as telas
+  // mostrarem a diferença (ver Simulador.ancoraDemo).
+  const chaveAncora = dateStr => "coop_candeias_ancora_" + dateStr;
+  function ancoraDemo(dateStr){
+    try{ return JSON.parse(localStorage.getItem(chaveAncora(dateStr))) || null; }catch(e){ return null; }
+  }
+  function temRegistroReal(fila){
+    return fila.some(f => (f.viagemNum||1) > 1 || f.paradas.some(p => p.real || (p.registros && p.registros.length)));
+  }
+  async function ancorarDemoSeNecessario(dateStr, agora = Date.now()){
     let fila = await FILA.get(dateStr);
     if(!fila.length) fila = await FILA.build(dateStr, COOP.ROTA_PADRAO);
-    const agora = Date.now();
+    if(!fila.length) return { ancorada:false, motivo:"sem-fila" };
     const aindaValida = fila.some(f => {
       const inicio = horaEpoch(dateStr, f.paradas[0].previsto) - 15*60000;
       const fim = horaEpoch(dateStr, f.paradas[f.paradas.length-1].previsto) + 60*60000;
       return agora >= inicio && agora < fim;
     });
-    if(!aindaValida){
-      await FILA.build(dateStr, COOP.ROTA_PADRAO, T.now()-2);
-    }
+    if(aindaValida) return { ancorada:false, motivo:"escala-valida" };
+    if(temRegistroReal(fila)) return { ancorada:false, motivo:"registros-reais" };
+    const ordenadas = fila.slice().sort((a,b) => (a.filaPosicao||0) - (b.filaPosicao||0));
+    const mins = ordenadas.map(f => T.toMin(f.paradas[0].previsto));
+    const original = mins.length > 1 && mins[1] > mins[0] ? mins[1] - mins[0] : COOP.INTERVALO_MIN;
+    const agoraMin = new Date(agora).getHours()*60 + new Date(agora).getMinutes();
+    const base = agoraMin - 2;
+    // Os horários são "HH:MM" do próprio dia: uma escala que passasse da
+    // meia-noite voltaria a 00:xx e esses veículos apareceriam já
+    // "concluídos". Comprime o intervalo da DEMONSTRAÇÃO para caber até
+    // 23:59 (mínimo de 1 min); só depois das ~23h ainda pode não caber.
+    const duracao = T.toMin(ordenadas[0].paradas[ordenadas[0].paradas.length-1].previsto) - T.toMin(ordenadas[0].paradas[0].previsto);
+    const cabe = ordenadas.length > 1 ? Math.floor((1439 - base - Math.max(0,duracao)) / (ordenadas.length-1)) : original;
+    const intervalo = Math.max(1, Math.min(original, cabe));
+    ordenadas.forEach((f,i) => {
+      const desloc = base + i*intervalo - T.toMin(f.paradas[0].previsto);
+      f.paradas.forEach(p => { p.previsto = T.toHHMM(T.toMin(p.previsto) + desloc); });
+    });
+    await DB.setAll(FILA.colFila(dateStr), ordenadas);
+    const info = { base:T.toHHMM(base), intervalo, em:agora };
+    try{ localStorage.setItem(chaveAncora(dateStr), JSON.stringify(info)); }catch(e){ /* sem localStorage: só não exibe a base */ }
+    return { ancorada:true, ...info };
   }
 
   let handle = null;
@@ -237,5 +275,8 @@
   }
   function stop(){ if(handle){ clearInterval(handle); handle = null; } }
 
-  window.Simulador = { posicao, horaEpoch, haversineKm, tick, start, stop, cacheVisual };
+  function limparAncora(dateStr){ try{ localStorage.removeItem(chaveAncora(dateStr)); }catch(e){ /* sem localStorage */ } }
+
+  window.Simulador = { posicao, horaEpoch, haversineKm, tick, start, stop, cacheVisual,
+    ancorarDemoSeNecessario, ancoraDemo, limparAncora, temRegistroReal };
 })();

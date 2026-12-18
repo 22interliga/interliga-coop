@@ -208,6 +208,7 @@ async function initMapaTab(){
   if(!mapaAdm){
     const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
     mapaAdm = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);
+    if(mapaAdm) $("#fsBtn").hidden = true; // CMD005-E: um só controle de tela cheia (o do próprio mapa)
   }
   await renderFrota();
   $("#simStartBtn").onclick = async () => {

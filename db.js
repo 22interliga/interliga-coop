@@ -297,7 +297,12 @@
 
     // reordena e recalcula ordem + horário previsto de TODAS as paradas
     async reindex(dateStr, arr, intervaloMin){
-      const base = T.toMin(C.PRIMEIRA_SAIDA);
+      // CMD005-E: mantém o INÍCIO atual da escala do dia (a 1ª saída prevista
+      // mais cedo). Antes voltava sempre a PRIMEIRA_SAIDA (05:00): numa escala
+      // de demonstração reancorada, uma penalidade ou a troca de cenário
+      // jogava a frota inteira para o passado e tudo aparecia "concluído".
+      const inicios = arr.map(f => f.paradas?.[0]?.previsto).filter(Boolean).map(T.toMin);
+      const base = inicios.length ? Math.min(...inicios) : T.toMin(C.PRIMEIRA_SAIDA);
       arr.forEach((f,i)=>{
         f.filaPosicao = i+1;
         f.paradas.forEach((p,pi) => {

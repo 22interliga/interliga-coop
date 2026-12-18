@@ -29,7 +29,11 @@
   const validacao = validarTokenViagem(data, veiculoId, exp, sig);
   if(!validacao.ok){ $("#corpo").innerHTML = `<div class="table-empty">${esc(validacao.motivo)}</div>`; return; }
 
-  const [fila, veiculos, pessoas] = await Promise.all([FILA.get(data), DB.all("veiculos"), DB.all("pessoas")]);
+  // CMD005-E: aparelho que abre o QR pela 1ª vez (passageiro) ainda não tem
+  // a fila do dia gravada; monta a escala do dia em vez de "não encontrada".
+  let fila = await FILA.get(data);
+  if(!fila.length) fila = await FILA.build(data, COOP.ROTA_PADRAO);
+  const [veiculos, pessoas] = await Promise.all([DB.all("veiculos"), DB.all("pessoas")]);
   const row = fila.find(f=>f.veiculoId===veiculoId);
   const v = veiculos.find(x=>x.id===veiculoId);
   if(!row || !v){ $("#corpo").innerHTML = "Viagem não encontrada para esta data."; return; }

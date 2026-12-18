@@ -9,64 +9,130 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
+  /* CMD005-E — painel TV reescalado por uma unidade única (--u), que cresce
+     com a tela: ~12px em 1366×768, ~14px em Full HD e ~28px em 4K. Tudo o
+     que é texto do painel usa "em" a partir dela, então nada estoura nem
+     fica minúsculo de longe. */
   html,body{background:var(--ink);color:#e8eefb;height:100%;overflow:hidden}
-  body{display:grid;grid-template-rows:auto minmax(0,1fr)}
-  .tv{display:grid;grid-template-rows:auto auto 1fr;min-height:0;box-sizing:border-box;padding:12px 16px;gap:8px}
-  .tv-head{display:flex;justify-content:space-between;align-items:center}
-  .tv-head .brandrow{display:flex;align-items:center;gap:10px}
-  .tv-head h1{font-size:clamp(18px,2vw,28px);color:#fff;margin:0}
-  .tv-head .clock{font-family:var(--mono);font-size:clamp(18px,2vw,28px);color:var(--amber);font-variant-numeric:tabular-nums}
-  .tv-body{display:grid;grid-template-columns:3fr 2fr;gap:14px;min-height:0}
-  .tv-col{display:flex;flex-direction:column;gap:10px;min-height:0}
-  .tv-map{flex:1;border-radius:14px;overflow:hidden;border:1px solid var(--ink-line);min-height:0}
-  .tv-kpis .tv-kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
-  .tv-kpis .k-card{background:var(--ink-2);color:white}
-  .tv-kpis .k-card span{color:#e1ebfa}
-  .tv-kpis .k{background:var(--ink-2);border:1px solid var(--ink-line);border-radius:10px;padding:8px 6px;text-align:center}
-  .tv-kpis .k b{display:block;font-size:clamp(16px,1.6vw,24px);color:#fff}
-  .tv-kpis .k span{font-size:10px;color:#9fb0cc;text-transform:uppercase;letter-spacing:.3px}
-  .tv-board{flex:1;overflow-y:auto;min-height:0}
-  .tv-board .board-row{grid-template-columns:34px minmax(54px,1fr) repeat(3,minmax(44px,.68fr)) minmax(68px,1fr);font-size:clamp(11px,.82vw,17px);padding:8px 10px;gap:5px}
-  .tv-head,.tv-controls{flex-wrap:wrap;gap:8px}
-  :fullscreen .tv-board{overflow:hidden}
-  :fullscreen .tv-search{display:none}
-  .tv.modo-tv .tv-board{overflow:hidden}
-  .tv.modo-tv .tv-search{display:none}
-  @media(max-width:800px){
-    .tv-body{grid-template-columns:1fr;grid-template-rows:minmax(120px,1fr) minmax(120px,1fr);gap:8px}
-    .tv-kpis .tv-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
-    .tv{padding:6px}
-  }
-  .tv-board .ord{font-size:clamp(16px,1.6vw,22px)}
-  .tv-board .time{font-size:clamp(13px,1.2vw,18px)}
+  html:fullscreen{background:var(--ink);padding:0;overflow:hidden} /* styles.css pinta :fullscreen de claro com padding */
+  body{display:grid;grid-template-rows:auto minmax(0,1fr);--u:clamp(12px,calc(.5vw + .4vh),34px)}
+  .demo-strip{font-size:max(11px,calc(var(--u)*.78));position:static}
+  .tv{display:grid;grid-template-rows:auto auto minmax(0,1fr);min-height:0;box-sizing:border-box;padding:.75em 1em;gap:.6em;font-size:var(--u)}
+  .tv-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.5em 1em}
+  .tv-head .tv-controls{justify-content:flex-end}
+  .tv-controls label{display:inline-flex;align-items:center;gap:.35em;white-space:nowrap}
+  .tv-head .brandrow{display:flex;align-items:center;gap:.6em;min-width:0}
+  .tv-head h1{font-size:1.75em;color:#fff;margin:0;line-height:1.1}
+  .tv-modo{font-size:.72em;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:.25em .6em;border-radius:999px;
+    background:#3a2a06;color:#f2c879;border:1px solid #6b4e12;white-space:nowrap}
+  .tv-modo[data-modo="real"]{background:#0f3b26;color:#bbf7d0;border-color:#1f7a4d}
+  .tv-relogio{display:grid;justify-items:end;line-height:1.1;text-align:right}
+  .tv-relogio .clock{font-family:var(--mono);font-size:1.75em;color:var(--amber);font-variant-numeric:tabular-nums}
+  .tv-relogio small{font-size:.72em;color:#c3d0e6}
+  .tv-relogio small b{color:#fff;font-weight:800}
+
+  /* Item 1 — indicadores: número em bloco, com respiro, e legenda abaixo
+     (antes o <b> ficava em linha e saía "30Frota cadastrada"). */
+  .tv-kpis .tv-kpis{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:.5em}
+  .tv-kpis .k-card{background:var(--ink-2);color:#fff;border:1px solid var(--ink-line);border-radius:.7em;
+    padding:.55em .5em .6em;text-align:center;min-width:0}
+  .tv-kpis .k-card b{display:block;font-size:1.9em;line-height:1;margin-bottom:.32em;font-variant-numeric:tabular-nums;color:#fff}
+  .tv-kpis .k-card span{display:block;font-size:.74em;line-height:1.2;color:#d6e2f5;text-transform:uppercase;letter-spacing:.04em;
+    overflow-wrap:anywhere}
+
+  .tv-body{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:.9em;min-height:0}
+  .tv-col{display:flex;flex-direction:column;gap:.6em;min-height:0;min-width:0}
+  .tv-map{flex:1;border-radius:.9em;overflow:hidden;border:1px solid var(--ink-line);min-height:0}
+  /* Item 6 — o aviso de simulação já aparece na faixa do topo (mesmo texto,
+     atualizado pelo mapa); dentro do mapa ele só repetia e cobria veículos.
+     A tela cheia é a do painel inteiro (botão único na barra). */
+  .tv-map .coop-mapa-aviso,.tv-map .coop-mapa-btn-cheia{display:none}
+  @media(min-width:2400px){.tv-map .leaflet-control-container{zoom:1.7}}
+
+  /* Item 2 — fila sem rolagem horizontal: colunas flexíveis (minmax(0,…)),
+     situação quebra em duas linhas quando precisa e nada é cortado. */
+  .tv-col .board{flex:1;display:flex;flex-direction:column;min-height:0}
+  .tv-col .board-h{font-size:.8em;padding:.7em 1em;gap:.6em;flex-wrap:wrap}
+  .tv-board{flex:1;overflow-y:auto;overflow-x:hidden;min-height:0}
+  .tv-board .board-row{grid-template-columns:2.1em minmax(0,1.45fr) repeat(3,minmax(0,.72fr)) minmax(0,1.3fr);
+    font-size:1em;padding:.55em .75em;gap:.4em;min-width:0}
+  .tv-board .board-row>*{min-width:0}
+  .tv-board .ord{font-size:1.45em}
+  .tv-board .pfx{font-size:1.15em}
+  .tv-board .who{font-size:.8em;color:#c3d0e6;overflow-wrap:anywhere;line-height:1.25}
+  .tv-board .time{font-size:1.1em}
+  .tv-board .time small{font-size:.6em;color:#aab9d3}
+  .tv-board .time.atraso{color:#fca5a5}
+  .tv-board .right{text-align:right}
   .tv-board .board-row.near-b{background:linear-gradient(90deg,rgba(242,169,59,.22),transparent)}
-  .fsBtn{position:fixed;bottom:12px;right:12px;opacity:.35;z-index:50}
-  .fsBtn:hover{opacity:1}
-  .tv-controls{display:flex;align-items:center;gap:8px;font-size:12px}
-  .tv-controls select{background:var(--ink-2);color:#e8eefb;border:1px solid var(--ink-line);border-radius:8px;padding:6px 8px;font-size:12px}
-  .tv-controls button{background:var(--ink-2);color:#e8eefb;border:1px solid var(--ink-line);border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer}
+  .tv-board .board-empty{font-size:1em;color:#c3d0e6}
+
+  /* Item 3 — situações com contraste alto no fundo escuro (todas ≥ 7:1),
+     uma cor por situação; "concluída" deixa de ser o azul-escuro ilegível. */
+  .tv-board .chip{white-space:normal;text-align:left;line-height:1.15;font-size:.8em;font-weight:800;padding:.3em .6em;
+    border:1px solid;border-radius:.6em;max-width:100%}
+  .tv-board .chip i{flex:none;width:.6em;height:.6em}
+  .tv-board .chip.go{background:rgba(34,197,94,.16);color:#bbf7d0;border-color:rgba(74,222,128,.45)}
+  .tv-board .chip.go i{background:#4ade80}
+  .tv-board .chip.warn{background:rgba(245,158,11,.18);color:#fde68a;border-color:rgba(251,191,36,.5)}
+  .tv-board .chip.warn i{background:#fbbf24}
+  .tv-board .chip.brand{background:rgba(96,165,250,.16);color:#dbeafe;border-color:rgba(147,197,253,.45)}
+  .tv-board .chip.brand i{background:#93c5fd}
+  .tv-board .chip.done{background:rgba(167,139,250,.16);color:#ede9fe;border-color:rgba(196,181,253,.45)}
+  .tv-board .chip.done i{background:#c4b5fd}
+  .tv-board .chip.mut{background:rgba(148,163,184,.16);color:#e2e8f0;border-color:rgba(203,213,225,.35)}
+  .tv-board .chip.mut i{background:#cbd5e1}
+  .tv-board .chip.stop{background:rgba(248,113,113,.16);color:#fecaca;border-color:rgba(252,165,165,.45)}
+
+  .tv-controls{display:flex;align-items:center;flex-wrap:wrap;gap:.45em;font-size:.85em}
+  .tv-controls select,.tv-controls button{font:inherit;background:var(--ink-2);color:#e8eefb;border:1px solid var(--ink-line);
+    border-radius:.55em;padding:.4em .7em;cursor:pointer}
   .tv-controls button:hover{background:#263148}
-  .tv-controls .live-dot{width:8px;height:8px;border-radius:50%;background:var(--go);display:inline-block}
-  .tv-controls .paused-dot{width:8px;height:8px;border-radius:50%;background:#9fb0cc;display:inline-block}
+  .tv-controls button[aria-pressed="true"]{background:#1d3b6b;border-color:#5b8bd6}
+  .tv-controls .live-dot,.tv-controls .paused-dot{width:.6em;height:.6em;border-radius:50%;display:inline-block;background:var(--go)}
+  .tv-controls .paused-dot{background:#9fb0cc}
+  /* Ocorrências na barra (antes flutuavam por cima do mapa). */
+  .tv-controls .ocorrencias-local{margin:0}
+  .tv-controls .coop-ocorrencias.em-linha{background:transparent;border:0;color:#132b4b}
+  .tv-controls .coop-ocorrencias.em-linha summary{padding:.4em .7em;border-radius:.55em;font-size:1em;background:#153955;border:1px solid #2f5f8f}
+  .tv-controls .coop-ocorrencias-painel{position:absolute;right:0;top:calc(100% + .4em);z-index:1000;width:min(590px,92vw);
+    max-height:70vh;background:#fff;border:1px solid #b4c8e0;border-radius:10px;box-shadow:0 6px 24px #0008;font-size:14px}
+
+  :fullscreen .tv-search,.tv.modo-tv .tv-search{display:none}
+  :fullscreen .tv-board,.tv.modo-tv .tv-board{overflow-y:hidden}
+
+  @media(max-width:1100px){.tv-kpis .tv-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  @media(max-width:1300px){.tv-head h1{font-size:1.5em}}
+  @media(max-width:800px){
+    .tv{padding:.4em;font-size:13px}
+    .tv-body{grid-template-columns:1fr;grid-template-rows:minmax(150px,1fr) minmax(150px,1fr);gap:.5em}
+    .tv-head{grid-template-columns:1fr auto}
+    .tv-head .tv-controls{grid-column:1/-1;grid-row:2;justify-content:flex-start}
+  }
 </style>
 </head>
 <body>
-<div class="demo-strip" style="background:#3a2a06;color:#f2c879" data-aviso-fonte="Painel SEM autenticação: proteger o acesso antes de usar com dados reais.">Demonstração — posições simuladas a partir da escala do dia. Não é rastreamento GPS real. Painel SEM autenticação: proteger o acesso antes de usar com dados reais.</div>
+<div class="demo-strip" style="background:#3a2a06;color:#f2c879" data-aviso-fonte="Demonstração isolada: nenhum dado real é exibido sem o acesso autenticado do painel TV.">Demonstração — posições simuladas a partir da escala do dia. Não é rastreamento GPS real. Demonstração isolada: nenhum dado real é exibido sem o acesso autenticado do painel TV.</div>
 <div class="tv">
   <div class="tv-head">
-    <div class="brandrow"><h1 id="brandTitle">Interliga Coop</h1></div>
+    <div class="brandrow"><h1 id="brandTitle">Interliga Coop</h1><span class="tv-modo" id="tvModo" data-modo="demo">Demonstração</span></div>
     <div class="tv-controls">
-      <span id="simDot" class="live-dot"></span>
+      <span id="simDot" class="live-dot" title="Simulação em curso"></span>
       <label>Cenário <select id="cenarioSel">
         <option value="Normal">Normal</option>
         <option value="Especial">Verão (alta demanda)</option>
       </select></label>
-      <button id="btnIniciar">Iniciar</button>
-      <button id="btnPausar">Pausar</button>
+      <button id="btnIniciar" type="button">Iniciar</button>
+      <button id="btnPausar" type="button">Pausar</button>
       <button id="btnRodizio" type="button" aria-pressed="false">Rotação da fila</button>
-      <button id="btnRestaurar">Restaurar demonstração</button>
+      <button id="btnRestaurar" type="button">Restaurar demonstração</button>
+      <button id="fsBtn" type="button" aria-pressed="false">Tela cheia</button>
+      <div data-ocorrencias-local class="ocorrencias-local" style="position:relative"></div>
     </div>
-    <div class="clock" id="clock">--:--:--</div>
+    <div class="tv-relogio">
+      <div class="clock" id="clock" aria-label="Relógio real">--:--:--</div>
+      <small id="relogioInfo">Relógio real · escala do dia</small>
+    </div>
   </div>
   <div class="tv-kpis" id="tvKpis"></div>
   <div class="tv-body">
@@ -74,14 +140,13 @@
       <div class="tv-map" id="mapaContainer"></div>
     </div>
     <div class="tv-col">
-      <div class="board" style="flex:1;display:flex;flex-direction:column;min-height:0">
+      <div class="board">
         <div class="board-h"><span>Fila de saídas — hoje</span><label class="tv-search">Prefixo <input id="tvBusca" type="search" size="7"></label><span id="tvPagina"></span></div>
         <div class="tv-board" id="board"></div>
       </div>
     </div>
   </div>
 </div>
-<button class="btn ghost fsBtn" id="fsBtn">Tela cheia</button>
 
 <script src="config.js"></script>
 <script src="db.js"></script>
@@ -95,12 +160,30 @@
 document.title = "Interliga Coop · " + COOP.COOPERATIVA;
 $("#brandTitle").textContent = COOP.COOPERATIVA;
 
+// Item 4 — um único controle de tela cheia (o do painel inteiro).
 $("#fsBtn").onclick = () => {
-  if(!document.fullscreenElement) document.documentElement.requestFullscreen();
+  if(!document.fullscreenElement) document.documentElement.requestFullscreen?.();
   else document.exitFullscreen();
 };
 
-setInterval(() => { $("#clock").textContent = new Date().toLocaleTimeString("pt-BR"); }, 1000);
+// Item 11 — modo do painel: com sessão real do piloto (conta "tv", só
+// leitura no Worker) o mapa mostra GPS real; sem sessão, só a demonstração
+// local, isolada, sem nenhuma chamada a dados reais.
+const sessaoReal = Boolean(window.GPSReal?.ativo());
+$("#tvModo").dataset.modo = sessaoReal ? "real" : "demo";
+$("#tvModo").textContent = sessaoReal ? "Acesso autenticado · GPS real" : "Demonstração";
+
+// Item 8 — o relógio é SEMPRE o real; o que a demonstração simula é a escala.
+const dataHoje = T.today();
+function atualizarRelogio(){
+  $("#clock").textContent = new Date().toLocaleTimeString("pt-BR");
+  const ancora = Simulador.ancoraDemo?.(dataHoje);
+  $("#relogioInfo").innerHTML = ancora
+    ? `Relógio real · escala demo reancorada: 1ª saída <b>${esc(ancora.base)}</b>`
+    : `Relógio real · escala do dia: 1ª saída <b>${esc(COOP.PRIMEIRA_SAIDA)}</b>`;
+}
+atualizarRelogio();
+setInterval(atualizarRelogio, 1000);
 
 let veic=[], pes=[], mapa=null;
 
@@ -109,10 +192,10 @@ async function bootTv(){
   [veic, pes] = await Promise.all([DB.all("veiculos"), DB.all("pessoas")]);
   const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
   mapa = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);
-  const date = T.today();
+  const date = dataHoje;
   const pontoB = (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem)[COOP.PONTO_B_INDEX ?? 2];
 
-  let pagina=0;
+  let pagina=0, alturaLinha=0;
   const rotacionando = ()=>Boolean(document.fullscreenElement || $(".tv").classList.contains("modo-tv"));
   async function renderTudo(posicoesSim){
     const fila = (await FILA.build(date, ROTA_PADRAO)).slice().sort((a,b)=>a.filaPosicao-b.filaPosicao);
@@ -124,7 +207,8 @@ async function bootTv(){
     const rotacao = rotacionando();
     const consulta = rotacao ? "" : $("#tvBusca").value.trim().toLowerCase();
     const filtradas = fila.filter(f=>String(porVeiculo[f.veiculoId]?.veiculo.prefixo||"").toLowerCase().includes(consulta));
-    const tamanho = Math.max(1,Math.floor($("#board").clientHeight/85));
+    // Página da rotação pela altura REAL de uma linha (muda com a resolução).
+    const tamanho = Math.max(1,Math.floor($("#board").clientHeight/(alturaLinha||85)));
     const total = Math.max(1,Math.ceil(filtradas.length/tamanho));
     const indice = pagina % total;
     const visiveis = rotacao ? filtradas.slice(indice*tamanho,(indice+1)*tamanho) : filtradas;
@@ -137,18 +221,22 @@ async function bootTv(){
       // reaproveita o MESMO status já corrigido em montarLinhasFrota (CMD002
       // seção 11) — evita recalcular "atrasado" na mão a partir do relógio
       // real, que é exatamente o bug de atraso indefinido antes do fim.
-      const st = STATUS_FROTA[porVeiculo[f.veiculoId]?.status] || STATUS_FROTA.aguardando;
-      const status = `<span class="chip ${st.chip}"><i></i>${st.label}</span>`;
+      const linha = porVeiculo[f.veiculoId];
+      const st = STATUS_FROTA[linha?.status] || STATUS_FROTA.aguardando;
+      const chip = linha?.status==="finalizado" ? "done" : st.chip;
+      const status = `<span class="chip ${chip}"><i></i>${esc(rotuloStatusFrota(linha))}</span>`;
       const fiscal = f.paradas.some(p=>p.registros?.length) ? "Presencial" : "Automática";
       return `<div class="board-row ${pertoB?'near-b':''}">
         <span class="ord">${f.filaPosicao}</span>
         <div><div class="pfx">${esc(v.prefixo||"?")}</div><div class="who">${esc(nameOf(pes,v.motoristaId))} · ${fiscal}</div></div>
         <div class="time">${p0.previsto}<small>PREVISTO</small></div>
         <div class="time">${p0.real||"—"}<small>REAL</small></div>
-        <div class="time" style="color:${sim?.atrasoMin>0?'var(--stop)':'inherit'}">${sim?.atrasoMin>0?Math.round(sim.atrasoMin)+"m":"—"}<small>ATRASO</small></div>
+        <div class="time ${sim?.atrasoMin>0?'atraso':''}">${sim?.atrasoMin>0?Math.round(sim.atrasoMin)+"m":"—"}<small>ATRASO</small></div>
         <div class="right">${status}</div>
       </div>`;
     }).join("") : `<div class="board-empty">Sem fila para hoje.</div>`;
+    const primeira = $("#board .board-row");
+    if(primeira) alturaLinha = primeira.getBoundingClientRect().height || alturaLinha;
   }
 
   await renderTudo();
@@ -159,11 +247,17 @@ async function bootTv(){
     pagina=0;
     renderTudo();
   };
-  document.addEventListener("fullscreenchange",()=>{pagina=0; renderTudo();});
+  document.addEventListener("fullscreenchange",()=>{
+    $("#fsBtn").setAttribute("aria-pressed",String(Boolean(document.fullscreenElement)));
+    $("#fsBtn").textContent = document.fullscreenElement ? "Sair da tela cheia" : "Tela cheia";
+    pagina=0; alturaLinha=0;
+    setTimeout(()=>{ mapa?.invalidateSize?.(); renderTudo(); }, 150);
+  });
+  window.addEventListener("resize",()=>{ alturaLinha=0; });
   setInterval(() => { if(rotacionando()) pagina++; renderTudo(); }, 8000);
 
   function iniciarSimulacao(){ Simulador.start(date, posicoes => { Mapa.atualizarFrota(mapa, posicoes); renderTudo(posicoes); }); rodando=true; atualizarDot(); }
-  function atualizarDot(){ $("#simDot").className = rodando ? "live-dot" : "paused-dot"; }
+  function atualizarDot(){ $("#simDot").className = rodando ? "live-dot" : "paused-dot"; $("#simDot").title = rodando ? "Simulação em curso" : "Simulação pausada"; }
   let rodando = false;
   iniciarSimulacao();
 
@@ -190,6 +284,9 @@ async function bootTv(){
   $("#btnRestaurar").onclick = async () => {
     if(!confirm("Restaurar a demonstração? Isso reinicia a simulação do dia (fila, telemetria) — não afeta cadastros de veículos/pessoas.")) return;
     Simulador.stop(); rodando=false; atualizarDot();
+    // CMD005-E: restaura a escala oficial (05:00); se ela já terminou, a
+    // simulação reancora a demonstração no horário atual ao reiniciar.
+    Simulador.limparAncora?.(date);
     await FILA.reconstruirDoZero(date, ROTA_PADRAO);
     await Modalidade.set(date, "Normal", "painel-tv");
     $("#cenarioSel").value = "Normal";

@@ -58,7 +58,16 @@
     return;
   }
 
-  const PREFIXO = "coopreal_" + cred.tenant.replace(/[^A-Za-z0-9_-]/g,"") + "_";
+  const limpo = s => String(s||"").replace(/[^A-Za-z0-9_-]/g,"");
+  const PREFIXO_COOP = "coopreal_" + limpo(cred.tenant) + "_";
+  // CMD005-G: o proprietário tem réplica própria neste aparelho — nunca
+  // reaproveita a da cooperativa inteira nem a de outro proprietário.
+  const PREFIXO = cred.role === "proprietario" ? PREFIXO_COOP + "prop_" + limpo(cred.nome) + "_" : PREFIXO_COOP;
+  if(cred.role === "proprietario"){
+    const antiga = ler(localStorage, PREFIXO_COOP + "_sync");
+    if(antiga && !(antiga.pendentes||[]).length && Date.now() - (antiga.ultimaSinc||0) > 120000)
+      Object.keys(localStorage).filter(x => x.startsWith(PREFIXO_COOP) && !x.startsWith(PREFIXO_COOP+"prop_")).forEach(x => localStorage.removeItem(x));
+  }
   C.SYNC_REAL = true;
   C.COL_DADOS = PREFIXO;
   C.SYNC_PAPEL = cred.role;
@@ -153,12 +162,19 @@
   }
 
   async function puxar(){
-    const alteradas = new Set();
+    const alteradas = new Set(), parcial = meta.cursor > 0;
     for(let voltas=0; voltas<40; voltas++){
       const r = await chamar("/dados/mudancas?desde="+meta.cursor);
       aplicar(r.docs).forEach(c => alteradas.add(c));
       meta.cursor = r.cursor; salvarMeta();
       if(!r.mais) break;
+    }
+    // CMD005-G: mudou a frota do proprietário — refaz a réplica do zero, para
+    // trazer o histórico do veículo recebido e retirar o do transferido.
+    if(cred.role === "proprietario" && parcial && alteradas.has("veiculos") && !meta.pendentes.length){
+      Object.keys(localStorage).filter(x => x.startsWith(PREFIXO) && x !== KEY_META).forEach(x => localStorage.removeItem(x));
+      meta.cursor = 0; meta.versoes = {};
+      (await puxar()).forEach(c => alteradas.add(c));
     }
     return [...alteradas];
   }
@@ -281,8 +297,12 @@
         </form>
         <div data-link role="status" aria-live="polite"></div>
         <div data-lista class="mt"></div>
+        <form data-rotacao class="form-grid mt" style="max-width:640px">${window.rotacaoTvCamposHTML()}
+          <div class="field"><button class="btn">Salvar exibição da TV</button></div></form>
       </div>`;
     destino.append(box);
+    const rotacao = box.querySelector("[data-rotacao]");
+    rotacao.onsubmit = e => { e.preventDefault(); salvarRotacaoTv(rotacao); window.toast?.("Exibição da TV atualizada em todos os painéis"); };
     const lista = box.querySelector("[data-lista]"), link = box.querySelector("[data-link]");
     const data = t => t ? new Date(t).toLocaleString("pt-BR") : "—";
     async function carregar(){
@@ -318,7 +338,7 @@
         e.currentTarget.reset(); carregar();
       }catch(err){ link.textContent = err.message; }
     };
-    box.addEventListener("toggle", () => { if(box.open) carregar(); });
+    box.addEventListener("toggle", () => { if(box.open){ preencherRotacaoTv(rotacao); carregar(); } });
   }
 
   document.addEventListener("DOMContentLoaded", () => { atualizarStatus(); montarGestaoTv(); agendarEnvio(intervalo()); });

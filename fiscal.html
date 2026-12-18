@@ -7,6 +7,8 @@
 <link rel="manifest" href="manifest.json">
 <title>Fiscal · Cooperativa</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
   .fila-visual{ display:grid; grid-template-columns:60px 1fr 80px; gap:12px; align-items:center; padding:12px; border:1px solid var(--hair); border-radius:8px; margin-bottom:8px; cursor:pointer; transition:.2s }
   .fila-visual:hover{ background:#f7f8fa; border-color:#2a3f86 }
@@ -20,7 +22,7 @@
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap larga">
   <div class="page-head">
     <div><div class="eyebrow">Acompanhamento</div><h1>Fiscalização</h1></div>
     <div><input type="date" id="date" class="input" style="width:auto"></div>
@@ -28,6 +30,7 @@
 
   <div class="seg">
     <button class="active" data-tab="fila">Fila do dia</button>
+    <button data-tab="mapa">Mapa</button>
     <button data-tab="historico">Histórico <i id="histN" style="margin-left:6px;font-weight:700"></i></button>
   </div>
 
@@ -37,6 +40,11 @@
       <div class="card-h"><h3>Linha de saída</h3></div>
       <div class="card-b" id="filaList"></div>
     </div>
+  </div>
+
+  <!-- TAB: MAPA (CMD005-G) -->
+  <div id="mapa" class="tab" style="display:none">
+    <div class="card"><div class="card-b"><div id="mapaContainer" class="mapa-amplo"></div></div></div>
   </div>
 
   <!-- TAB: HISTÓRICO -->
@@ -111,7 +119,18 @@
 <script src="app.js"></script>
 <script src="telemetria.js"></script>
 <script src="penalidades.js"></script>
+<script src="simulador.js"></script>
+<script src="mapa.js"></script>
 <script>
+let mapaFiscal=null;
+async function initMapaFiscal(){
+  if(mapaFiscal || !ROTA) return;
+  mapaFiscal = Mapa.criar("mapaContainer", (ROTA.paradas||[]).slice().sort((a,b)=>a.ordem-b.ordem), ROTA.tracado);
+  if(COOP.SYNC_REAL) return; // acesso real: só GPS
+  const hoje = T.today();
+  await FILA.build(hoje, ROTA_PADRAO);
+  Simulador.start(hoje, posicoes => Mapa.atualizarFrota(mapaFiscal, posicoes));
+}
 let DATE=T.today(), VEIC=[], PES=[], ROTA=null, FILA_DATA=[];
 let mFotoData=null, currentVeicId="", currentParada=null, currentParadaIdx=0;
 
@@ -133,6 +152,7 @@ boot("fiscal.html", async ()=>{
     $$(".tab").forEach(t => t.style.display="none");
     document.getElementById(b.dataset.tab).style.display="block";
     if(b.dataset.tab === "historico") paintHist();
+    if(b.dataset.tab === "mapa") initMapaFiscal();
   });
 
   // Modal

@@ -59,6 +59,56 @@ function projetar(role,col,data){
   return data;
 }
 
+// CMD005-G — isolamento entre proprietários NO SERVIDOR. Antes o papel
+// "proprietario" recebia os dados de toda a cooperativa e só a tela filtrava.
+// Agora recebe apenas os veículos de que é dono (ou responsável designado), o
+// que se refere a eles, as próprias cobranças e os dados comuns da operação.
+const COMUNS = ['rotas','modalidade_dia','config'];
+async function escopoProprietario(u,query){
+  const rows=(await query(`SELECT id FROM sync_docs WHERE tenant=? AND col='veiculos' AND deleted=0
+    AND (json_extract(data,'$.proprietarioId')=? OR json_extract(data,'$.responsavelId')=?)`,u.tenant,u.name,u.name).all()).results;
+  return new Set(rows.map(r=>r.id));
+}
+function projetarProprietario(u,meus,col,id,data){
+  if(!data)return null;
+  if(COMUNS.includes(col))return data;
+  if(col==='cooperativa'){const {caixa,...publico}=data;return publico;}
+  if(col==='pessoas')return id===u.name?data:{id:data.id,nome:data.nome,tipo:data.tipo,situacao:data.situacao};
+  if(col==='veiculos')return data.proprietarioId===u.name||data.responsavelId===u.name?data:null;
+  if(col==='cobrancas'||col==='financeiro')return data.cooperadoId===u.name?data:null;
+  if(col==='contestacoes')return data.solicitanteId===u.name?data:null;
+  if(col==='substituicoes')return meus.has(data.saiuId)||meus.has(data.entrouId)?data:null;
+  return meus.has(data.veiculoId)?data:null; // fila, turnos, autorizações, penalidades, revisões…
+}
+// Documento excluído ou transferido: avisa a exclusão só a quem já o via.
+async function jaEraDoProprietario(u,meus,query,r){
+  const rows=(await query(`SELECT data FROM sync_log WHERE tenant=? AND col=? AND id=? AND data IS NOT NULL
+    ORDER BY seq DESC LIMIT 20`,u.tenant,r.col,r.id).all()).results;
+  return rows.some(x=>projetarProprietario(u,meus,r.col,r.id,JSON.parse(x.data)));
+}
+async function visaoProprietario(u,query,rows){
+  const meus=await escopoProprietario(u,query), docs=[];
+  for(const r of rows){
+    const data=r.deleted?null:projetarProprietario(u,meus,r.col,r.id,JSON.parse(r.data));
+    if(!data && !(await jaEraDoProprietario(u,meus,query,r)))continue;
+    docs.push({col:r.col,id:r.id,version:r.version,deleted:!data,seq:r.seq,updated:r.updated,data});
+  }
+  return docs;
+}
+async function proprietarioPodeGravar(op,u,query){
+  if(op.col==='auditlog')return true;
+  const meus=await escopoProprietario(u,query);
+  const meu=d=>op.col==='contestacoes'?d.solicitanteId===u.name:meus.has(d.veiculoId);
+  if(op.data && !meu(op.data))return false;
+  const atual=await query('SELECT data,deleted FROM sync_docs WHERE tenant=? AND col=? AND id=?',u.tenant,op.col,op.id).first();
+  if(atual?.data && !atual.deleted && !meu(JSON.parse(atual.data)))return false;
+  if(op.col==='contestacoes' && op.data){
+    const pena=await query("SELECT data FROM sync_docs WHERE tenant=? AND col='penalidades' AND id=? AND deleted=0",u.tenant,String(op.data.penalidadeId||'')).first();
+    return Boolean(pena && meus.has(JSON.parse(pena.data).veiculoId));
+  }
+  return true;
+}
+
 const ID = /^[A-Za-z0-9_.:@-]{1,96}$/;
 const OP = /^[A-Za-z0-9_-]{8,64}$/;
 const MAX_DOC = 64*1024, MAX_OPS = 100;
@@ -75,7 +125,8 @@ export async function dados({path,method,url,u,query,batch,now,input,json,error}
         WHERE tenant=? AND col=? AND seq>? ORDER BY seq LIMIT ?`,u.tenant,so,desde,limite)
       : query(`SELECT col,id,data,version,deleted,seq,updated,updatedBy FROM sync_docs
         WHERE tenant=? AND seq>? ORDER BY seq LIMIT ?`,u.tenant,desde,limite)).all()).results;
-    const docs=rows.filter(r=>podeLer(u.role,r.col)).map(r=>({col:r.col,id:r.id,version:r.version,
+    const legiveis=rows.filter(r=>podeLer(u.role,r.col));
+    const docs=u.role==='proprietario' ? await visaoProprietario(u,query,legiveis) : legiveis.map(r=>({col:r.col,id:r.id,version:r.version,
       deleted:!!r.deleted,seq:r.seq,updated:r.updated,updatedBy:r.updatedBy,
       data:r.deleted?null:projetar(u.role,r.col,JSON.parse(r.data))}));
     const cursor=rows.length?rows[rows.length-1].seq:desde;
@@ -106,6 +157,7 @@ async function gravar(op,{u,query,batch,now}){
   if(!podeGravar(u.role,op.col))return {...base,status:'negado'};
   const excluir=op.data===null;
   if(!excluir && (typeof op.data!=='object'||Array.isArray(op.data)))return {...base,status:'invalido'};
+  if(u.role==='proprietario' && !(await proprietarioPodeGravar(op,u,query)))return {...base,status:'negado'};
   const texto=excluir?null:JSON.stringify({...op.data,id:op.id});
   if(texto&&texto.length>MAX_DOC)return {...base,status:'invalido',motivo:'documento grande demais'};
   // auditlog: registro de auditoria nunca é alterado nem excluído.

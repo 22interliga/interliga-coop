@@ -77,7 +77,7 @@
         atrasoMin: (linha.status==="atrasado" && linha.expected) ? Math.max(0, Math.round((agora-linha.expected)/60000)) : 0,
         velocidadeKmh: linha.position.fresh && linha.position.accuracy<=50 && linha.position.speed!=null ? Math.round(linha.position.speed*3.6) : null,
         motorista: linha.driver, sentido: linha.direction, atualizadaEm: linha.position.captured,
-        fresh: linha.position.fresh,
+        fresh: linha.position.fresh, inicioEm: linha.tripStart || null, chegadaEm: linha.tripEnd ? null : linha.expected || null,
         prefixo: linha.vehicle, origem: "gps",
       };
     }

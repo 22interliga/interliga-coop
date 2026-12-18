@@ -10,23 +10,26 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
   /* CMD005-F — painel TV profissional, para exibição contínua em TVs de 32"
-     ou mais. Uma unidade (--u) acompanha a ALTURA da tela (com teto pela largura):
-     14 px em HD, ~19 px em Full HD e ~39 px em 4K; o texto usa "em" a partir dela. Cabeçalho numa
-     linha só, oito indicadores compactos e ~3/4 da altura para mapa e fila.
+     ou mais. CMD005-G: a unidade (--u) é proporcional à tela, então toda TV
+     16:9 mostra o mesmo desenho — inclusive navegadores de TV que informam
+     só 960×540. Oito indicadores numa linha e o máximo de altura para mapa
+     e fila.
      Controles administrativos ficam no menu "Controles". */
   html,body{background:var(--ink);color:#e8eefb;height:100%;overflow:hidden}
   html:fullscreen{background:var(--ink);padding:0;overflow:hidden} /* styles.css pinta :fullscreen de claro com padding */
-  body{display:grid;grid-template-rows:auto minmax(0,1fr);--u:clamp(14px,min(1.8vh,1.1vw),40px)}
+  body{display:grid;grid-template-rows:auto minmax(0,1fr);--u:max(9px,min(1.95vh,1.1vw))}
   /* aviso de demonstração: discreto, uma linha, sempre visível */
-  .demo-strip{position:static;font-size:max(11px,calc(var(--u)*.7));padding:.15em .8em;letter-spacing:.02em;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
+  .demo-strip{position:static;font-size:max(8px,calc(var(--u)*.7));padding:.1em .8em;line-height:1.4;letter-spacing:.02em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .demo-strip .coop-sync-status{font-weight:600;opacity:.9}
-  .tv{display:grid;grid-template-rows:auto auto minmax(0,1fr);min-height:0;box-sizing:border-box;padding:.45em .8em .6em;gap:.45em;font-size:var(--u)}
+  .tv{display:grid;grid-template-rows:auto auto minmax(0,1fr);min-height:0;box-sizing:border-box;padding:.3em 1.1em .5em;gap:.35em;font-size:var(--u)}
 
   /* cabeçalho compacto: marca + cooperativa | alertas | relógio | menu */
   .tv-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:.4em 1em;min-height:0}
   .tv-marca{display:flex;align-items:center;gap:.55em;min-width:0}
-  .tv-marca img{height:2.6em;width:2.6em;border-radius:.4em;background:#fff;object-fit:contain;flex:none}
+  .tv-marca img{height:2.3em;width:2.3em;border-radius:.4em;background:#fff;object-fit:contain;flex:none}
+  .tv-marca img.tv-logo-coop{width:auto;max-width:8em;padding:.1em .2em;box-sizing:border-box}
+  .tv-marca img[hidden]{display:none}
   .tv-marca div{min-width:0;line-height:1.1}
   .tv-marca h1{font-size:1.55em;color:#fff;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tv-marca small{display:block;font-size:.72em;color:#b9c7dd;letter-spacing:.06em;text-transform:uppercase}
@@ -36,7 +39,7 @@
   .tv-alerta{font-size:.8em;font-weight:800;padding:.3em .7em;border-radius:.5em;background:#5b1414;color:#fecaca;border:1px solid #b91c1c;white-space:nowrap}
   .tv-alerta[hidden]{display:none}
   .tv-relogio{display:grid;justify-items:end;line-height:1.05;text-align:right}
-  .tv-relogio .clock{font-family:var(--mono);font-size:2.7em;font-weight:700;color:var(--amber);font-variant-numeric:tabular-nums}
+  .tv-relogio .clock{font-family:var(--mono);font-size:2.3em;font-weight:700;color:var(--amber);font-variant-numeric:tabular-nums}
   .tv-relogio small{font-size:.72em;color:#c3d0e6;white-space:nowrap}
   .tv-relogio small b{color:#fff;font-weight:800}
 
@@ -64,12 +67,11 @@
   /* indicadores: oito cartões compactos, legíveis à distância */
   .tv-kpis .tv-kpis{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:.4em}
   .tv-kpis .k-card{background:var(--ink-2);color:#fff;border:1px solid var(--ink-line);border-radius:.55em;
-    padding:.4em .4em .45em;text-align:center;min-width:0}
-  .tv-kpis .k-card b{display:block;font-size:2.7em;line-height:1;margin-bottom:.12em;font-variant-numeric:tabular-nums;color:#fff}
-  .tv-kpis .k-card span{display:block;font-size:.8em;line-height:1.15;color:#d6e2f5;text-transform:uppercase;letter-spacing:.04em;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    padding:.22em .45em;min-width:0;display:flex;align-items:center;justify-content:center;gap:.45em}
+  .tv-kpis .k-card b{display:block;font-size:2.3em;line-height:1;flex:none;font-variant-numeric:tabular-nums;color:#fff}
+  .tv-kpis .k-card span{display:block;font-size:.78em;font-weight:700;line-height:1.1;color:#d6e2f5;text-transform:uppercase;letter-spacing:.02em;min-width:0}
 
-  .tv-body{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:.7em;min-height:0}
+  .tv-body{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:.5em;min-height:0}
   .tv-col{display:flex;flex-direction:column;gap:.5em;min-height:0;min-width:0}
   .tv-map{flex:1;border-radius:.8em;overflow:hidden;border:1px solid var(--ink-line);min-height:0}
   /* o aviso de fonte já está na faixa do topo; a tela cheia é a do painel */
@@ -77,19 +79,23 @@
   /* 4K: o mapa é desenhado em escala dupla — rótulos, prefixos e controles
      com o mesmo tamanho aparente do Full HD numa TV grande */
   @media(min-width:2400px){.tv-map{zoom:2}}
+  @media(max-width:1100px) and (orientation:landscape){.tv-map{zoom:.75}}
 
   /* fila de saídas sem rolagem horizontal (colunas flexíveis) */
   .tv-col .board{flex:1;display:flex;flex-direction:column;min-height:0}
-  .tv-col .board-h{font-size:.78em;padding:.5em .9em;gap:.6em;flex-wrap:wrap}
+  .tv-col .board-h{font-size:.78em;padding:.35em .9em;gap:.6em;letter-spacing:.08em}
+  .tv-board-cab{display:grid;grid-template-columns:2.1em minmax(0,1.45fr) repeat(3,minmax(0,.72fr)) minmax(0,1.3fr);gap:.4em;
+    padding:.2em .7em;color:#b9c7dd;border-bottom:1px solid var(--ink-line)}
+  .tv-board-cab span{font-size:.68em;font-weight:700;text-transform:uppercase;letter-spacing:.02em;text-align:right;min-width:0}
+  .tv-board-cab span:nth-child(2){text-align:left}
   .tv-board{flex:1;overflow-y:auto;overflow-x:hidden;min-height:0}
   .tv-board .board-row{grid-template-columns:2.1em minmax(0,1.45fr) repeat(3,minmax(0,.72fr)) minmax(0,1.3fr);
-    font-size:1em;padding:.45em .7em;gap:.4em;min-width:0}
+    font-size:1em;padding:.2em .7em;gap:.4em;min-width:0;min-height:2.95em;box-sizing:border-box}
   .tv-board .board-row>*{min-width:0}
   .tv-board .ord{font-size:1.4em}
   .tv-board .pfx{font-size:1.15em}
   .tv-board .who{font-size:.8em;color:#c3d0e6;overflow-wrap:anywhere;line-height:1.25}
   .tv-board .time{font-size:1.08em}
-  .tv-board .time small{font-size:.62em;color:#aab9d3}
   .tv-board .time.atraso{color:#fca5a5}
   .tv-board .right{text-align:right;display:grid;justify-items:end;gap:.2em}
   .tv-board .board-row.near-b{background:linear-gradient(90deg,rgba(242,169,59,.22),transparent)}
@@ -98,12 +104,13 @@
   .tv-board .board-row.proxima .ord{color:var(--amber)}
   .tv-board .board-row.ocorrencia{box-shadow:inset .3em 0 0 #f87171;background:linear-gradient(90deg,rgba(248,113,113,.22),transparent)}
   .tv-board .tag{font-size:.7em;font-weight:900;letter-spacing:.05em;text-transform:uppercase;padding:.12em .45em;border-radius:.4em;white-space:nowrap}
-  .tv-board .tag.prox{background:var(--amber);color:#241a03}
   .tv-board .tag.oc{background:#b91c1c;color:#fff}
   .tv-board .board-empty{font-size:1em;color:#c3d0e6}
 
   /* situações com contraste alto no fundo escuro */
-  .tv-board .chip{white-space:normal;text-align:left;line-height:1.15;font-size:.8em;font-weight:800;padding:.28em .55em;
+  .tv-board .chip.prox{background:var(--amber);color:#241a03;border-color:var(--amber)}
+  .tv-board .chip.prox i{background:#241a03}
+  .tv-board .chip{white-space:normal;text-align:left;line-height:1.1;font-size:.8em;font-weight:800;padding:.28em .55em;
     border:1px solid;border-radius:.55em;max-width:100%}
   .tv-board .chip i{flex:none;width:.6em;height:.6em}
   .tv-board .chip.go{background:rgba(34,197,94,.16);color:#bbf7d0;border-color:rgba(74,222,128,.45)}
@@ -118,13 +125,29 @@
   .tv-board .chip.mut i{background:#cbd5e1}
   .tv-board .chip.stop{background:rgba(248,113,113,.16);color:#fecaca;border-color:rgba(252,165,165,.45)}
 
+  /* CMD005-G — TELA 2: a fila ocupa a tela inteira, uma informação por coluna */
+  .tv-cab2{display:none}
+  .tv.tela-2 .tv-col:first-child,.tv.tela-2 .tv-kpis,.tv.tela-2 .tv-cab1{display:none}
+  .tv.tela-2{grid-template-rows:auto minmax(0,1fr)}
+  .tv.tela-2 .tv-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  .tv.tela-2 .tv-cab2{display:grid}
+  .tv.tela-2 .board-h{font-size:1em}
+  .tv.tela-2 .tv-board-cab,.tv.tela-2 .tv-board .board-row{gap:.8em;
+    font-size:1.3em;padding-inline:.54em;grid-template-columns:2.2em minmax(0,.6fr) minmax(0,1.4fr) minmax(0,2fr) repeat(3,minmax(0,.62fr)) minmax(0,1.25fr)}
+  .tv.tela-2 .tv-board-cab span{font-size:.65em}
+  .tv.tela-2 .tv-board-cab span:nth-child(-n+4){text-align:left}
+  .tv.tela-2 .tv-board .board-row{min-height:2.6em}
+  .tv.tela-2 .tv-board .mot{font-size:1em;font-weight:700;color:#fff;overflow-wrap:anywhere;line-height:1.15}
+  .tv.tela-2 .tv-board .sen{font-size:.85em;color:#d6e2f5;line-height:1.2}
+
   /* modo exibição: sem busca, sem barra de rolagem, fila avança sozinha */
   .tv.modo-tv .tv-board,:fullscreen .tv-board{overflow-y:hidden}
   .tv.modo-tv .tv-search,:fullscreen .tv-search{display:none}
   .tv-pagina{font-variant-numeric:tabular-nums;color:#c3d0e6}
 
-  @media(max-width:1100px){.tv-kpis .tv-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
-  @media(max-width:800px){
+  @media(max-width:1100px) and (orientation:portrait){.tv-kpis .tv-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  @media(max-width:800px) and (orientation:portrait){
+    .tv.tela-2 .tv-board-cab,.tv.tela-2 .tv-board .board-row{font-size:1em;gap:.5em;grid-template-columns:2em 3em minmax(0,1.2fr) minmax(0,1.3fr) repeat(3,3.6em) 8.2em}
     .tv{padding:.4em;font-size:13px}
     .tv-head{grid-template-columns:minmax(0,1fr) auto auto}
     .tv-alerta{grid-column:1/-1;justify-self:start}
@@ -137,8 +160,9 @@
 <div class="tv modo-tv">
   <div class="tv-head">
     <div class="tv-marca">
+      <img id="logoCoop" class="tv-logo-coop" alt="" hidden>
       <img src="marca-interliga.webp" alt="Interliga Tecnologia">
-      <div><h1 id="brandTitle">Interliga Coop</h1><small>Painel de monitoramento · Interliga Coop <span class="tv-modo" id="tvModo" data-modo="demo">Demonstração</span></small></div>
+      <div><h1 id="brandTitle">Interliga Coop</h1><small>Painel de monitoramento · Interliga Tecnologia <span class="tv-modo" id="tvModo" data-modo="demo">Demonstração</span></small></div>
     </div>
     <div class="tv-alerta" id="tvAlerta" role="status" aria-live="polite" hidden></div>
     <div class="tv-relogio">
@@ -159,6 +183,7 @@
           <button id="btnRodizio" type="button" aria-pressed="true">Modo exibição (fila avança sozinha)</button>
           <button id="fsBtn" type="button" aria-pressed="false">Tela cheia</button>
         </div>
+        <div class="linha"><label>Telas neste aparelho <select id="tvTelaLocal"><option value="">Seguir a configuração da cooperativa</option><option value="alternar">Alternar as duas telas</option><option value="1">Fixar tela 1 (mapa)</option><option value="2">Fixar tela 2 (fila)</option></select></label></div>
         <label class="tv-search">Localizar prefixo <input id="tvBusca" type="search" size="8"></label>
         <div data-ocorrencias-local class="ocorrencias-local"></div>
       </div>
@@ -172,6 +197,8 @@
     <div class="tv-col">
       <div class="board">
         <div class="board-h"><span>Fila de saídas — hoje</span><span class="tv-pagina" id="tvPagina"></span></div>
+        <div class="tv-board-cab tv-cab2"><span>Nº</span><span>Prefixo</span><span>Motorista</span><span>Sentido</span><span>Previsto</span><span>Real</span><span>Atraso</span><span>Situação</span></div>
+        <div class="tv-board-cab tv-cab1"><span>Nº</span><span>Veículo</span><span>Previsto</span><span>Real</span><span>Atraso</span><span>Situação</span></div>
         <div class="tv-board" id="board"></div>
       </div>
     </div>
@@ -229,6 +256,17 @@ document.addEventListener("coop-ocorrencias-atualizadas", () => {
   $("#tvAlerta").textContent = n ? `⚠ ${n} ocorrência${n>1?"s":""} ativa${n>1?"s":""}` : "";
 });
 
+// CMD005-G — nome e logomarca da cooperativa (Cadastros > Cooperativa). A
+// marca Interliga Tecnologia continua sempre ao lado.
+async function pintarMarca(){
+  const coop = await DB.get("cooperativa", "coop");
+  const nome = coop?.nome || COOP.COOPERATIVA, logo = logoCooperativa(coop), img = $("#logoCoop");
+  if($("#brandTitle").textContent !== nome){ $("#brandTitle").textContent = nome; document.title = "Interliga Coop · " + nome; }
+  img.hidden = !logo; img.alt = logo ? "Logomarca " + nome : "";
+  if(logo && img.getAttribute("src") !== logo) img.src = logo;
+  if(!logo) img.removeAttribute("src");
+}
+
 let veic=[], pes=[], mapa=null;
 
 async function bootTv(){
@@ -240,7 +278,9 @@ async function bootTv(){
   const date = dataHoje;
   const pontoB = (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem)[COOP.PONTO_B_INDEX ?? 2];
 
-  let pagina=0, alturaLinha=0;
+  const PROXIMAS = 5; // CMD005-G: próximas saídas sempre à vista
+  let alturaLinha=0, tela=1, totalPaginas=1;
+  const paginas={1:0,2:0}; // cada tela continua a própria rotação de onde parou
   const exibicao = ()=>Boolean(document.fullscreenElement || $(".tv").classList.contains("modo-tv"));
   // Ordem de exibição: próximas saídas primeiro (ordem da fila), depois quem
   // está em viagem, depois os demais e, por último, as viagens concluídas.
@@ -248,6 +288,7 @@ async function bootTv(){
   async function renderTudo(posicoesSim){
     const fila = (await FILA.build(date, ROTA_PADRAO)).slice().sort((a,b)=>a.filaPosicao-b.filaPosicao);
     [veic, pes] = await Promise.all([DB.all("veiculos"), DB.all("pessoas")]);
+    await pintarMarca();
     const sim = sessaoReal ? null : (posicoesSim || Simulador.cacheVisual);
     const linhas = montarLinhasFrota(veic, fila, pes, sim, undefined, await condutoresAtivosMapa());
     $("#tvKpis").innerHTML = frotaKpisHTML(linhas).replace('class="frota-kpis"','class="tv-kpis"');
@@ -257,12 +298,18 @@ async function bootTv(){
     const consulta = modo ? "" : $("#tvBusca").value.trim().toLowerCase();
     let lista = fila.filter(f=>String(porVeiculo[f.veiculoId]?.veiculo.prefixo||"").toLowerCase().includes(consulta));
     if(modo) lista = lista.map((f,i)=>({f,i,p:PESO[porVeiculo[f.veiculoId]?.status] ?? 2})).sort((a,b)=>a.p-b.p||a.i-b.i).map(x=>x.f);
-    const proximas = new Set(fila.filter(f=>["aguardando","reserva"].includes(porVeiculo[f.veiculoId]?.status)).slice(0,3).map(f=>f.veiculoId));
+    const proximas = new Set(fila.filter(f=>["aguardando","reserva"].includes(porVeiculo[f.veiculoId]?.status)).slice(0,PROXIMAS).map(f=>f.veiculoId));
     // Página pela altura REAL de uma linha (muda com a resolução).
     const tamanho = Math.max(1,Math.floor($("#board").clientHeight/(alturaLinha||80)));
-    const total = Math.max(1,Math.ceil(lista.length/tamanho));
-    const indice = pagina % total;
-    const visiveis = modo ? lista.slice(indice*tamanho,(indice+1)*tamanho) : lista;
+    // CMD005-G: havendo espaço, as próximas saídas ficam fixas no topo e só o
+    // restante da fila gira; em tela baixa, gira a fila inteira.
+    const fixas = modo && tamanho >= PROXIMAS+3 && lista.length > tamanho && tela===1 ? lista.filter(f=>proximas.has(f.veiculoId)) : [];
+    const giram = fixas.length ? lista.filter(f=>!proximas.has(f.veiculoId)) : lista;
+    const porPagina = tamanho - fixas.length;
+    const total = totalPaginas = Math.max(1,Math.ceil(giram.length/porPagina));
+    const indice = paginas[tela] % total;
+    const inicio = Math.max(0,Math.min(indice*porPagina, giram.length-porPagina)); // última página sempre cheia
+    const visiveis = modo ? [...fixas, ...giram.slice(inicio,inicio+porPagina)] : lista;
     $("#tvPagina").textContent = modo && total>1 ? `Página ${indice+1} de ${total}` : "";
     $("#board").innerHTML = visiveis.length ? visiveis.map(f => {
       const v = veic.find(x=>x.id===f.veiculoId) || {};
@@ -271,23 +318,36 @@ async function bootTv(){
       const pertoB = s && s.paradaAtualId === pontoB?.id && s.pertoDePonto;
       const linha = porVeiculo[f.veiculoId];
       const st = STATUS_FROTA[linha?.status] || STATUS_FROTA.aguardando;
-      const chip = linha?.status==="finalizado" ? "done" : st.chip;
+      const proxima = proximas.has(f.veiculoId);
+      const chip = proxima ? "prox" : linha?.status==="finalizado" ? "done" : st.chip;
+      const situacao = proxima ? (linha?.status==="reserva" ? "Próxima · reserva" : "Próxima saída") : rotuloStatusFrota(linha);
       const oc = window.OcorrenciasMapa?.porVeiculo(v.prefixo, sessaoReal ? "gps" : "simulacao");
-      const tags = (proximas.has(f.veiculoId) ? `<span class="tag prox">Próxima saída</span>` : "")
-        + (oc ? `<span class="tag oc">${esc(oc.simbolo)} ${esc(oc.rotulo)}</span>` : "");
-      const fiscal = f.paradas.some(p=>p.registros?.length) ? "Presencial" : "Automática";
+      const tags = (oc ? `<span class="tag oc">${esc(oc.simbolo)} ${esc(oc.rotulo)}</span>` : "");
+      const fiscal = f.paradas.some(p=>p.registros?.length) ? " · fiscal presencial" : "";
       const classes = [pertoB?"near-b":"", proximas.has(f.veiculoId)?"proxima":"", oc?"ocorrencia":""].join(" ");
+      if(tela===2) return `<div class="board-row ${classes}">
+        <span class="ord">${f.filaPosicao}</span>
+        <div class="pfx">${esc(v.prefixo||"?")}</div>
+        <div class="mot">${esc(nameOf(pes,v.motoristaId))}</div>
+        <div class="sen">${f.sentido==="volta"?"Volta":"Ida"} · ${esc(linha?.sentido||"")}</div>
+        <div class="time">${p0.previsto}</div>
+        <div class="time">${p0.real||"—"}</div>
+        <div class="time ${s?.atrasoMin>0?'atraso':''}">${s?.atrasoMin>0?Math.round(s.atrasoMin)+" min":"—"}</div>
+        <div class="right">${tags}<span class="chip ${chip}"><i></i>${esc(situacao)}</span></div>
+      </div>`;
       return `<div class="board-row ${classes}">
         <span class="ord">${f.filaPosicao}</span>
-        <div><div class="pfx">${esc(v.prefixo||"?")}</div><div class="who">${esc(nameOf(pes,v.motoristaId))} · ${fiscal}</div></div>
-        <div class="time">${p0.previsto}<small>PREVISTO</small></div>
-        <div class="time">${p0.real||"—"}<small>REAL</small></div>
-        <div class="time ${s?.atrasoMin>0?'atraso':''}">${s?.atrasoMin>0?Math.round(s.atrasoMin)+"m":"—"}<small>ATRASO</small></div>
-        <div class="right">${tags}<span class="chip ${chip}"><i></i>${esc(rotuloStatusFrota(linha))}</span></div>
+        <div><div class="pfx">${esc(v.prefixo||"?")}</div><div class="who">${esc(nameOf(pes,v.motoristaId))}${fiscal}</div></div>
+        <div class="time">${p0.previsto}</div>
+        <div class="time">${p0.real||"—"}</div>
+        <div class="time ${s?.atrasoMin>0?'atraso':''}">${s?.atrasoMin>0?Math.round(s.atrasoMin)+"m":"—"}</div>
+        <div class="right">${tags}<span class="chip ${chip}"><i></i>${esc(situacao)}</span></div>
       </div>`;
     }).join("") : `<div class="board-empty">${sessaoReal ? "A Operação ainda não montou a fila de hoje." : "Sem fila para hoje."}</div>`;
-    const primeira = $("#board .board-row");
-    if(primeira) alturaLinha = primeira.getBoundingClientRect().height || alturaLinha;
+    // A linha mais alta define a página: nenhuma linha fica cortada embaixo.
+    const alturas = $$("#board .board-row").map(r=>r.getBoundingClientRect().height);
+    const medida = alturas.length ? Math.max(...alturas) : 0;
+    if(medida && Math.abs(medida-alturaLinha)>1){ const antes=alturaLinha; alturaLinha=medida; if(!antes) await renderTudo(posicoesSim); }
   }
 
   await renderTudo();
@@ -295,19 +355,42 @@ async function bootTv(){
   $("#btnRodizio").onclick = e=>{
     const ligado = $(".tv").classList.toggle("modo-tv");
     e.currentTarget.setAttribute("aria-pressed",String(ligado));
-    pagina=0;
-    renderTudo();
+    paginas[1]=paginas[2]=0;
+    if(!ligado && tela!==1) mostrarTela(1); else renderTudo();
   };
   document.addEventListener("fullscreenchange",()=>{
     $("#fsBtn").setAttribute("aria-pressed",String(Boolean(document.fullscreenElement)));
     $("#fsBtn").textContent = document.fullscreenElement ? "Sair da tela cheia" : "Tela cheia";
-    pagina=0; alturaLinha=0;
+    paginas[1]=paginas[2]=0; alturaLinha=0;
     setTimeout(()=>{ mapa?.invalidateSize?.(); renderTudo(); }, 150);
   });
   window.addEventListener("resize",()=>{ alturaLinha=0; });
   // Dados que chegam de outro aparelho (sincronização) atualizam na hora.
   document.addEventListener("coop-dados-atualizados", ()=>renderTudo());
-  setInterval(() => { if(exibicao()) pagina++; renderTudo(); }, 8000);
+
+  // CMD005-G — TELA 1 (indicadores, mapa e próximas saídas) e TELA 2 (fila
+  // ampla) se alternam sozinhas. Tempo e tela fixa vêm da configuração da
+  // cooperativa (Administrativo/Operação); este aparelho pode ter a sua.
+  const CHAVE_TELA = "coop_tv_tela_aparelho";
+  $("#tvTelaLocal").value = localStorage.getItem(CHAVE_TELA) || "";
+  $("#tvTelaLocal").onchange = e => { localStorage.setItem(CHAVE_TELA, e.target.value); naTela = Infinity; $("#tvMenu").open = false; };
+  let naTela=0, naPagina=0;
+  function mostrarTela(n){
+    tela=n; naTela=0; naPagina=0; alturaLinha=0;
+    $(".tv").classList.toggle("tela-2", n===2);
+    if(n===1){ mapa.invalidateSize({animate:false}); Mapa.reenquadrar(mapa); }
+    return renderTudo();
+  }
+  setInterval(() => {
+    if(!exibicao()){ if(++naPagina>=8){ naPagina=0; renderTudo(); } return; }
+    const { segundos, tela:geral } = rotacaoTv(), modo = $("#tvTelaLocal").value || geral;
+    naTela++; naPagina++;
+    if(modo!=="alternar"){ if(Number(modo)!==tela) return mostrarTela(Number(modo)); }
+    else if(naTela>=segundos && !$("#tvMenu").open){ paginas[tela]++; return mostrarTela(tela===1?2:1); }
+    // Na tela 2 as páginas cabem no tempo da tela, com mínimo de 5 s cada.
+    const tempo = tela===2 && modo==="alternar" ? Math.max(5, Math.min(8, Math.floor(segundos/totalPaginas))) : 8;
+    if(naPagina>=tempo && !(modo==="alternar" && segundos-naTela<3)){ naPagina=0; paginas[tela]++; renderTudo(); }
+  }, 1000);
 
   function iniciarSimulacao(){ Simulador.start(date, posicoes => { Mapa.atualizarFrota(mapa, posicoes); renderTudo(posicoes); }); rodando=true; atualizarDot(); }
   function atualizarDot(){ $("#simDot").className = rodando ? "live-dot" : "paused-dot"; $("#simDot").title = rodando ? "Simulação em curso" : "Simulação pausada"; }

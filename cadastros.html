@@ -93,6 +93,15 @@
             <select id="coopPres" class="input"></select>
           </div>
         </div>
+        <div class="form-col" style="margin-bottom:14px">
+          <label class="lbl" for="coopLogo">Logomarca da cooperativa (aparece no painel TV, junto da marca Interliga Tecnologia)</label>
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+            <img id="coopLogoPrevia" alt="Logomarca da cooperativa" hidden style="height:56px;max-width:200px;object-fit:contain;background:#fff;border:1px solid var(--hair);border-radius:8px;padding:4px">
+            <input type="file" id="coopLogo" accept="image/png,image/jpeg,image/webp">
+            <button type="button" class="btn ghost sm" id="coopLogoRemover" hidden>Remover logomarca</button>
+          </div>
+          <p class="hint">PNG, JPG ou WebP. A imagem é reduzida automaticamente; clique em Salvar alterações para aplicar.</p>
+        </div>
         <button class="btn" id="saveCoop">Salvar alterações</button>
       </div>
     </div>
@@ -338,6 +347,8 @@ async function paintAll(){
   $("#coopNome").value = COOP_DATA.nome || "";
   $("#coopCNPJ").value = COOP_DATA.cnpj || "";
   $("#coopRota").value = COOP_DATA.rota || "";
+  logoPendente = logoCooperativa(COOP_DATA);
+  mostrarLogo();
   $("#coopPres").innerHTML = `<option value="">Ninguém</option>${PES.filter(p=>p.tipo==="Presidente").map(p=>`<option value="${p.id}" ${COOP_DATA.presidente===p.id?"selected":""}>${esc(p.nome)}</option>`).join("")}`;
 }
 
@@ -497,13 +508,53 @@ async function delRota(){
   await load(); paintAll();
 }
 
+// CMD005-G — logomarca da cooperativa (ver logoCooperativa em app.js)
+var logoPendente = "";
+function mostrarLogo(){
+  const img = $("#coopLogoPrevia");
+  img.hidden = $("#coopLogoRemover").hidden = !logoPendente;
+  if(logoPendente) img.src = logoPendente; else img.removeAttribute("src");
+}
+async function reduzirLogo(arquivo){
+  if(!/^image\/(png|jpeg|webp)$/.test(arquivo.type)) throw new Error("Use uma imagem PNG, JPG ou WebP.");
+  if(arquivo.size > 10*1024*1024) throw new Error("Imagem muito grande (máximo 10 MB).");
+  // Leitura como data: — a política de segurança do piloto não aceita blob:.
+  const url = await new Promise((certo, errado) => {
+    const r = new FileReader();
+    r.onload = () => certo(r.result); r.onerror = () => errado(new Error("Não foi possível ler esta imagem."));
+    r.readAsDataURL(arquivo);
+  });
+  {
+    const img = new Image(); img.src = url;
+    try{ await img.decode(); }catch(e){ throw new Error("Não foi possível ler esta imagem."); }
+    for(const lado of [420, 300, 200, 120]){
+      const f = Math.min(1, lado/img.naturalWidth, lado*.5/img.naturalHeight);
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.naturalWidth*f)); c.height = Math.max(1, Math.round(img.naturalHeight*f));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      const dado = logoCooperativa({ logo:c.toDataURL("image/webp", .88) });
+      if(dado) return dado;
+    }
+    throw new Error("Não foi possível reduzir esta imagem.");
+  }
+}
+$("#coopLogo").onchange = async e => {
+  const arquivo = e.target.files[0]; if(!arquivo) return;
+  try{ logoPendente = await reduzirLogo(arquivo); mostrarLogo(); }
+  catch(erro){ toast(erro.message,"stop"); }
+  e.target.value = "";
+};
+$("#coopLogoRemover").onclick = () => { logoPendente = ""; mostrarLogo(); };
+
 async function saveCoop(){
   const c = {
+    ...COOP_DATA,
     id: "coop",
     nome: $("#coopNome").value,
     cnpj: $("#coopCNPJ").value,
     rota: $("#coopRota").value,
     presidente: $("#coopPres").value,
+    logo: logoPendente,
     caixa: COOP_DATA.caixa || 0
   };
   await DB.put("cooperativa", c);

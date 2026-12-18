@@ -11,7 +11,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap larga">
   <div class="page-head">
     <div><div class="eyebrow">Visão executiva</div><h1>Painel Presidencial</h1></div>
     <div class="btn-row">
@@ -36,7 +36,7 @@
     </div>
     <div class="card-b">
       <div class="banner" id="bannerGpsSimulado" data-aviso-fonte="">Posição <b>simulada</b> a partir da escala do dia — ainda não há app de motorista enviando GPS real.</div>
-      <div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div>
+      <div id="mapaContainer" class="mapa-amplo"></div>
       <div data-ocorrencias-local class="ocorrencias-local"></div>
     </div>
   </div>
@@ -109,6 +109,8 @@ boot("presidente.html", async ()=>{
     $("#simStartBtn").style.display="none"; $("#simStopBtn").style.display="inline-flex";
   };
   $("#simStopBtn").onclick = () => { Simulador.stop(); $("#simStartBtn").style.display="inline-flex"; $("#simStopBtn").style.display="none"; };
+  // CMD005-G: a demonstração começa sozinha; no acesso real, só GPS.
+  if(COOP.SYNC_REAL) $("#simStartBtn").style.display = "none"; else $("#simStartBtn").onclick();
 });
 
 async function renderBoard(date){

@@ -11,7 +11,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap larga">
   <div class="page-head">
     <div><div class="eyebrow">Gerenciamento da frota e escalas</div><h1>Painel de Operação</h1></div>
   </div>
@@ -69,7 +69,7 @@
         </div>
       </div>
       <div class="card-b">
-        <div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div>
+        <div id="mapaContainer" class="mapa-amplo"></div>
         <div data-ocorrencias-local class="ocorrencias-local"></div>
       </div>
     </div>
@@ -268,7 +268,16 @@ async function initMapaOp(){
     Simulador.start(date, async posicoes => { Mapa.atualizarFrota(mapaOp, posicoes); await renderFrota(posicoes); });
     $("#simStartBtn").style.display="none"; $("#simStopBtn").style.display="inline-flex";
   };
+  iniciarSimulacaoSozinha();
   $("#simStopBtn").onclick = () => { Simulador.stop(); $("#simStartBtn").style.display="inline-flex"; $("#simStopBtn").style.display="none"; };
+}
+
+// CMD005-G: antes os marcadores só andavam depois de clicar em "Iniciar".
+let simulacaoIniciada = false;
+function iniciarSimulacaoSozinha(){
+  if(COOP.SYNC_REAL){ $("#simStartBtn").style.display = "none"; return; } // acesso real: só GPS
+  if(simulacaoIniciada) return;
+  simulacaoIniciada = true; $("#simStartBtn").onclick();
 }
 
 async function renderFrota(posicoesSim){

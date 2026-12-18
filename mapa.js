@@ -35,6 +35,7 @@
   const ORDEM = Object.keys(CATEGORIAS);
   const normalizar = s => String(s ?? "").trim().toUpperCase();
   const RAIO_TERMINAL_M = 400;
+  const RAIO_GRUPO_M = 400; // CMD005-G: só agrupa veículos a até 400 m um do outro
 
   function distanciaM(a,b){
     const r=6371000, rad=Math.PI/180;
@@ -67,9 +68,11 @@
   // Agrupa pontos de tela próximos (menos de `raio` px do ponto-semente).
   // Âncora do grupo = o membro mais próximo do centro do grupo, ou seja,
   // sempre a posição real de um veículo — nunca um centroide inventado.
-  function agrupar(pontos, raio=34){
+  // CMD005-G: `vizinho(i,j)` (opcional) exige também proximidade GEOGRÁFICA:
+  // com o mapa afastado, 34 px podem ser mais de 1 km de estrada.
+  function agrupar(pontos, raio=34, vizinho=null){
     const livres=pontos.map((p,i)=>i), grupos=[];
-    const perto=(a,b)=>Math.hypot(pontos[a].x-pontos[b].x,pontos[a].y-pontos[b].y)<raio;
+    const perto=(a,b)=>Math.hypot(pontos[a].x-pontos[b].x,pontos[a].y-pontos[b].y)<raio&&(!vizinho||a===b||vizinho(a,b));
     while(livres.length){
       let melhor=livres[0], max=-1;
       for(const i of livres){
@@ -88,6 +91,7 @@
 
   // Desloca apenas os rótulos em pixels. A posição armazenada continua no
   // ponto original e a linha fina mostra a âncora no terminal.
+  const EXPANSAO_MS = 60000; // grupo aberto à mão recolhe sozinho
   function distribuir(pontos, largura, altura, reservas=[]){
     const caixas=reservas.map(p=>({x:p.x,y:p.y,w:p.w||30,h:p.h||30}));
     return pontos.map(p=>{
@@ -184,6 +188,9 @@
     montarControles(map);
     enquadrar(map);
     map.on("movestart",()=>{if(!estado.ajustando)estado.usuarioMoveu=true;});
+    map.on("dragstart",()=>{estado.centrar=false;});
+    // abrir uma ficha desloca o mapa sozinho: não conta como ajuste do usuário
+    map.on("autopanstart",()=>{estado.ajustando=true;map.once("moveend",()=>{estado.ajustando=false;});});
     map.on("zoomstart",()=>{if(!estado.ajustando)estado.expandido=null;});
     map.on("click",()=>{if(estado.expandido){estado.expandido=null;desenhar(map);}});
     map.on("moveend zoomend",()=>desenhar(map));
@@ -202,7 +209,9 @@
     const redesenhar=()=>desenhar(map);
     document.addEventListener("coop-ocorrencias-atualizadas",redesenhar);
     map.on("unload",()=>document.removeEventListener("coop-ocorrencias-atualizadas",redesenhar));
-    const relogio=setInterval(()=>atualizarAviso(map),5000);
+    const relogio=setInterval(()=>{
+      if(estado.expandido&&Date.now()-estado.expandidoEm>EXPANSAO_MS)desenhar(map);else atualizarAviso(map);
+    },5000);
     map.on("unload",()=>clearInterval(relogio));
     if(!estado.real&&window.DB){
       Promise.all([DB.all("veiculos"),DB.all("pessoas"),DB.all("sessoesCondutor")]).then(([veiculos,pessoas,sessoes])=>{
@@ -220,23 +229,23 @@
     return map;
   }
 
-  // Enquadra todo o percurso Candeias–Madre de Deus. Veículos reais só
-  // ampliam o enquadramento se estiverem perto do percurso; os demais são
-  // contados no aviso ("fora da área do percurso") e localizáveis pela busca.
+  // CMD005-G: enquadra SEMPRE o percurso operacional A–B–C, e nada além dele.
+  // Veículo fora do percurso não afasta mais o mapa: é contado no aviso
+  // ("fora da área do percurso") e localizável pela busca.
   function enquadrar(map){
     const estado=map._coopFrota;
     const {x:largura,y:altura}=map.getSize();
     if(largura<80||altura<80)return;
-    const area=estado.rota.pad(0.5);
-    const limites=L.latLngBounds(estado.rota.getSouthWest(),estado.rota.getNorthEast());
-    for(const p of estado.posicoes.values()) if(area.contains([p.lat,p.lng])) limites.extend([p.lat,p.lng]);
     const caixa=map.getContainer().getBoundingClientRect();
     const barra=map.getContainer().querySelector(".coop-mapa-botoes")?.getBoundingClientRect();
     const rod=map.getContainer().querySelector(".coop-mapa-rodape")?.getBoundingClientRect();
     const topo=barra&&barra.height?Math.min(altura*.3,barra.bottom-caixa.top+8):50;
     const base=rod&&rod.height?Math.min(altura*.3,caixa.bottom-rod.top+8):40;
     estado.ajustando=true;
-    map.fitBounds(limites,{paddingTopLeft:[22,topo],paddingBottomRight:[22,base],animate:false,maxZoom:15});
+    map.setMinZoom(0);
+    map.fitBounds(estado.rota,{paddingTopLeft:[26,topo],paddingBottomRight:[26,base],animate:false,maxZoom:15});
+    // Limite de afastamento: a partir do percurso inteiro, só mais 1,5 nível.
+    map.setMinZoom(Math.max(0,map.getZoom()-1.5));
     estado.ajustando=false;
   }
 
@@ -365,6 +374,77 @@
     }else simulado();
   }
 
+  // CMD005-G — só aparecem com base real: saída e chegada da viagem (escala
+  // simulada, ou início/previsão registrados pelo servidor no GPS real).
+  const emPercurso=cls=>cls&&!["aguardando","indisponivel"].includes(cls.cat);
+  function tempoPercurso(pos,cls,agora=Date.now()){
+    if(!emPercurso(cls)||!pos.inicioEm||agora<pos.inicioEm)return null;
+    const m=Math.floor((agora-pos.inicioEm)/60000);
+    return m>=60?Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min":m+" min";
+  }
+  function previsaoChegada(pos,cls){
+    return emPercurso(cls)&&pos.chegadaEm?new Date(pos.chegadaEm).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):null;
+  }
+
+  // Acompanha um veículo: destaca e mantém centralizado a cada nova posição.
+  // Arrastar o mapa pausa a centralização até escolher de novo.
+  function acompanharVeiculo(map,veiculoId){
+    const estado=map._coopFrota;
+    estado.seguindo=veiculoId||null;estado.centrar=!!veiculoId;estado.expandido=null;
+    if(!veiculoId){estado.usuarioMoveu=false;enquadrar(map);}
+    else if(!centralizar(map,true)){estado.usuarioMoveu=false;enquadrar(map);}
+    desenhar(map);
+  }
+  function centralizar(map,aproximar){
+    const estado=map._coopFrota, pos=estado.centrar&&(estado.posicoes.get(estado.seguindo)||estado.base.get(estado.seguindo));
+    if(!pos)return false;
+    estado.usuarioMoveu=true;estado.ajustando=true;
+    map.setView([pos.lat,pos.lng],aproximar?Math.max(map.getZoom(),14):map.getZoom(),{animate:false});
+    estado.ajustando=false;
+    return true;
+  }
+  function reenquadrar(map){const e=map?._coopFrota;if(!e||!e.usuarioMoveu||e.seguindo)return;e.usuarioMoveu=false;e.expandido=null;e.foco=null;enquadrar(map);desenhar(map);}
+
+  // Seletor de veículos com os dados do escolhido. `veiculos` vem da tela (já
+  // restrito a quem pode vê-los): [{id,prefixo}]. Sem posição, diz que não há.
+  function painelAcompanhamento(map,alvo,veiculos){
+    const estado=map._coopFrota, botoes=new Map();
+    const barra=el("div",{class:"coop-acomp-lista",role:"group","aria-label":"Escolher veículo para acompanhar"});
+    const dados=el("div",{class:"coop-acomp-dados","aria-live":"off"});
+    const escolher=id=>{acompanharVeiculo(map,id);pintar();};
+    for(const v of [{id:"",prefixo:"Todos"},...veiculos]){
+      const b=el("button",{type:"button",class:"coop-acomp-btn"},el("i"),el("span",{text:v.prefixo}));
+      b.onclick=()=>escolher(v.id);botoes.set(v.id,b);barra.append(b);
+    }
+    alvo.classList.add("coop-acomp");alvo.replaceChildren(barra,dados);
+    function pintar(){
+      const por=new Map((estado.todos||[]).map(p=>[p.veiculoId,p])), atual=estado.seguindo||"";
+      for(const [id,b] of botoes){
+        const p=por.get(id);
+        b.setAttribute("aria-pressed",String(id===atual));
+        b.classList.toggle("ocorrencia",!!p?._oc);
+        b.firstChild.style.background=id?(p?CATEGORIAS[p._cls.cat].cor:"#cbd5e1"):"transparent";
+        b.firstChild.hidden=!id;
+      }
+      dados.hidden=!atual;
+      if(!atual)return dados.replaceChildren();
+      const p=por.get(atual), nd="Não disponível";
+      if(!p)return dados.replaceChildren(el("p",{class:"coop-acomp-vazio",text:estado.real?"Este veículo não está transmitindo GPS agora.":"Sem posição para este veículo agora."}));
+      const c=p._cls, cat=CATEGORIAS[c.cat];
+      const itens=[
+        ["Situação",cat.rotulo+(c.detalhe&&c.detalhe!==cat.rotulo?" · "+c.detalhe:"")],
+        ["Motorista",p.motorista||"Não informado"],
+        ["Velocidade",Number.isFinite(p.velocidadeKmh)?Math.round(p.velocidadeKmh)+" km/h":nd],
+        ["Tempo de percurso",tempoPercurso(p,c)||(emPercurso(c)?nd:"Fora de viagem")],
+        ["Previsão de chegada",previsaoChegada(p,c)||(emPercurso(c)?nd:"Fora de viagem")],
+        [p.origem==="gps"?"Última atualização do GPS":"Última atualização (simulação)",p.atualizadaEm?new Date(p.atualizadaEm).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}):nd],
+      ];
+      if(p._oc)itens.unshift(["Ocorrência ativa",p._oc.rotulo]);
+      dados.replaceChildren(...itens.map(([r,v],i)=>el("div",{class:p._oc&&!i?"alerta":""},el("small",{text:r}),el("b",{text:v}))));
+    }
+    estado.aoDesenhar=pintar;pintar();
+  }
+
   function ficha(pos, cls){
     const bloco=document.createElement("div");
     bloco.append(el("strong",{text:"Veículo "+pos.prefixo}));
@@ -375,6 +455,7 @@
       ["Ocorrência",ocorrencia?.rotulo],
       ["Placa",pos.placa],["Sentido",pos.sentido],["Atraso",pos.atrasoMin>0?Math.round(pos.atrasoMin)+" min":null],
       ["Velocidade",Number.isFinite(pos.velocidadeKmh)?Math.round(pos.velocidadeKmh)+" km/h":null],
+      ["Tempo de percurso",tempoPercurso(pos,cls)],["Previsão de chegada",previsaoChegada(pos,cls)],
       ["Atualização",pos.atualizadaEm?new Date(pos.atualizadaEm).toLocaleTimeString("pt-BR"):null],
     ];
     for(const [rotulo,valor] of itens) if(valor) bloco.append(el("div",{text:rotulo+": "+valor}));
@@ -416,22 +497,29 @@
 
     const pixels=visiveis.map(pos=>({pos,...map.latLngToContainerPoint([pos.lat,pos.lng])}))
       .filter(p=>p.x>=-35&&p.y>=-35&&p.x<=largura+35&&p.y<=altura+35);
-    const grupos=agrupar(pixels,34);
     const reservas=estado.controle.map(ll=>({...map.latLngToContainerPoint(ll),w:30,h:30})).concat(caixasDeControle(map));
 
-    const individuais=[], agrupados=[];
-    for(const g of grupos){
-      const membros=g.membros.map(i=>pixels[i]);
-      const expandir=membros.length>1&&(membros.some(m=>m.pos.veiculoId===estado.foco)||
-        (estado.expandido&&membros.some(m=>estado.expandido.has(m.pos.veiculoId))));
-      if(membros.length>1&&!expandir){agrupados.push({membros,ancora:pixels[g.ancora],aberto:false});continue;}
-      if(expandir){
-        const a=pixels[g.ancora];
-        // Leque: todos os rótulos partem do ponto real da âncora; cada
-        // linha fina liga o rótulo à coordenada verdadeira do veículo.
-        membros.forEach(m=>individuais.push({...m,leque:{x:a.x,y:a.y}}));
-        agrupados.push({membros,ancora:a,aberto:true});
-      }else individuais.push(membros[0]);
+    // CMD005-G: quem está em viagem nunca é agrupado com os parados do
+    // terminal — antes, com a frota saindo do ponto A, o grupo de 30 engolia
+    // também os veículos já em movimento. Cada conjunto agrupa só quem está
+    // de fato próximo; ocorrência ativa, veículo buscado ou acompanhado ficam
+    // sempre individuais.
+    const parado=p=>["aguardando","indisponivel"].includes(p.pos._cls.cat);
+    const sozinho=p=>p.pos._oc||p.pos.veiculoId===estado.foco||p.pos.veiculoId===estado.seguindo;
+    const individuais=pixels.filter(sozinho), agrupados=[], area=largura*altura;
+    const cabem=area>=250000?4:area>=120000?2:1; // grupo pequeno abre se há espaço
+    if(estado.expandido&&Date.now()-estado.expandidoEm>EXPANSAO_MS)estado.expandido=null;
+    for(const conjunto of [pixels.filter(p=>!sozinho(p)&&!parado(p)),pixels.filter(p=>!sozinho(p)&&parado(p))]){
+      for(const g of agrupar(conjunto,34,(i,j)=>distanciaM(conjunto[i].pos,conjunto[j].pos)<=RAIO_GRUPO_M)){
+        const membros=g.membros.map(i=>conjunto[i]), a=conjunto[g.ancora];
+        if(membros.length<=cabem){individuais.push(...membros);continue;}
+        // Grupo maior só abre por ação de alguém, e recolhe sozinho depois.
+        const aberto=!!estado.expandido&&membros.some(p=>estado.expandido.has(p.pos.veiculoId));
+        // Leque: os rótulos partem do ponto real da âncora; cada linha fina
+        // liga o rótulo à coordenada verdadeira do veículo.
+        if(aberto)individuais.push(...membros.map(p=>({...p,leque:{x:a.x,y:a.y}})));
+        agrupados.push({membros,ancora:a,aberto});
+      }
     }
     for(const g of agrupados)reservas.push({x:g.ancora.x,y:g.ancora.y,w:g.aberto?30:46,h:g.aberto?30:46});
     const layout=distribuir(individuais.map(p=>({x:p.leque?.x??p.x,y:p.leque?.y??p.y,prefixo:p.pos.prefixo})),largura,altura,reservas);
@@ -446,7 +534,7 @@
       const {pos,x,y}=individuais[i],d=layout[i], ancora=[pos.lat,pos.lng];
       const destino=map.containerPointToLatLng([d.x,d.y]);
       const cls=pos._cls, cat=CATEGORIAS[cls.cat], ocorrencia=pos._oc;
-      const estilo=[pos.prefixo,cls.cat,cls.marca,cls.atraso,pos.origem,ocorrencia?.rotulo||"",d.w].join("|");
+      const estilo=[pos.prefixo,cls.cat,cls.marca,cls.atraso,pos.origem,ocorrencia?.rotulo||"",estado.seguindo===pos.veiculoId,d.w].join("|");
       const criarIcone=()=>{
         const label=el("span",{text:pos.prefixo});
         label.style.backgroundColor=cat.cor;label.style.color=cat.texto;
@@ -454,6 +542,8 @@
         const selo=ocorrencia?.simbolo||(cls.marca==="sem-sinal"?"?":cls.marca==="indisponivel"?"×":cls.marca==="fora-de-turno"?"–":cls.atraso?"!":"");
         if(selo)label.append(el("i",{class:"coop-ocorrencia-simbolo",text:selo}));
         if(pos.origem==="gps")label.classList.add("coop-veiculo-gps");
+        if(ocorrencia)label.classList.add("coop-com-ocorrencia");
+        if(estado.seguindo===pos.veiculoId)label.classList.add("coop-seguindo");
         return L.divIcon({className:"coop-veiculo",html:label,iconSize:[d.w,d.h],iconAnchor:[d.w/2,d.h/2],popupAnchor:[0,-d.h/2]});
       };
       const titulo=pos.prefixo+" · "+cat.rotulo+(cls.detalhe&&cls.detalhe!==cat.rotulo?" · "+cls.detalhe:"");
@@ -472,7 +562,7 @@
       item.marker.getElement()?.setAttribute("aria-label","Veículo "+titulo);
       item.marker.getElement()?.setAttribute("title",titulo);
       item.linha.setLatLngs(Math.hypot(x-d.x,y-d.y)>6?[ancora,destino]:[]);
-      item.marker.setZIndexOffset(estado.foco===pos.veiculoId?1000:individuais[i].leque?600:0);
+      item.marker.setZIndexOffset(estado.foco===pos.veiculoId||estado.seguindo===pos.veiculoId?1000:ocorrencia?900:individuais[i].leque?600:0);
     }
 
     for(const g of agrupados){
@@ -498,7 +588,7 @@
       marker.on("click",e=>{
         L.DomEvent.stopPropagation(e);
         estado.foco=null;
-        estado.expandido=g.aberto?null:ids;
+        estado.expandido=g.aberto?null:ids;estado.expandidoEm=Date.now();
         desenhar(map);
       });
       marker.on("keypress",e=>{if(e.originalEvent?.key==="Enter")marker.fire("click");});
@@ -508,6 +598,7 @@
       estado.grupos.set([...ids].join(","),marker);
     }
     atualizarAviso(map);
+    estado.aoDesenhar?.();
   }
 
   function atualizarContagens(estado,todos,visiveis){
@@ -577,9 +668,10 @@
       estado.enquadrou=true;
       enquadrar(map);
     }
+    centralizar(map);
     desenhar(map);
   }
 
-  window.Mapa = { criar, atualizarFrota, configurarFiltro, distribuir, agrupar, classificar, CATEGORIAS,
+  window.Mapa = { acompanharVeiculo, painelAcompanhamento, reenquadrar, tempoPercurso, previsaoChegada, percurso:tracarPercurso, RAIO_GRUPO_M, criar, atualizarFrota, configurarFiltro, distribuir, agrupar, classificar, CATEGORIAS,
     alternarTelaCheia, enquadrar, informarTransmissao, textoAviso };
 })();

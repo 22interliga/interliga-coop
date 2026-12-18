@@ -11,7 +11,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap larga">
   <div class="page-head">
     <div><div class="eyebrow">Gestão completa</div><h1>Painel Administrativo</h1></div>
   </div>
@@ -55,7 +55,7 @@
           <button class="btn ghost sm" id="fsBtn">Tela cheia</button>
         </div>
       </div>
-      <div class="card-b"><div id="mapaContainer" style="height:460px;border-radius:12px;overflow:hidden"></div></div>
+      <div class="card-b"><div id="mapaContainer" class="mapa-amplo"></div></div>
     </div>
     <div id="frotaKpis"></div>
     <div class="card">
@@ -131,6 +131,10 @@
             </select>
           </div>
           <div class="field" style="grid-column:1/-1"><span class="hint">Teto de posições: sempre o tamanho real da fila do dia menos 1 (nunca um número fixo) — não configurável, é consequência da fila.</span></div>
+
+          <div class="field" style="grid-column:1/-1"><hr style="border:none;border-top:1px solid var(--hair)"></div>
+          <div class="field" style="grid-column:1/-1"><b>Painel TV</b> <span class="hint">— alternância automática das telas</span></div>
+          <div id="cfgTv" style="display:contents"></div>
 
           <div class="field" style="grid-column:1/-1"><button type="submit" class="btn primary">Salvar configurações</button></div>
         </form>
@@ -218,11 +222,20 @@ async function initMapaTab(){
     $("#simStartBtn").style.display="none"; $("#simStopBtn").style.display="inline-block";
     logAuditAction("Simulação de telemetria iniciada", date);
   };
+  iniciarSimulacaoSozinha();
   $("#simStopBtn").onclick = () => {
     Simulador.stop();
     $("#simStartBtn").style.display="inline-block"; $("#simStopBtn").style.display="none";
     logAuditAction("Simulação de telemetria parada");
   };
+}
+
+// CMD005-G: antes os marcadores só andavam depois de clicar em "Iniciar".
+let simulacaoIniciada = false;
+function iniciarSimulacaoSozinha(){
+  if(COOP.SYNC_REAL){ $("#simStartBtn").style.display = "none"; return; } // acesso real: só GPS
+  if(simulacaoIniciada) return;
+  simulacaoIniciada = true; $("#simStartBtn").onclick();
 }
 
 async function renderFrota(posicoesSim){
@@ -255,6 +268,7 @@ function renderAuditLog(logs){
 
 async function loadConfigForm(){
   const cfg = await getConfig();
+  $("#cfgTv").innerHTML = rotacaoTvCamposHTML(); preencherRotacaoTv($("#cfgTv"));
   $("#cfgIntervalo").value = cfg.INTERVALO_MIN;
   $("#cfgPrimeiraSaida").value = cfg.PRIMEIRA_SAIDA;
   $("#cfgTolerancia").value = cfg.TOLERANCIA_MIN;
@@ -277,6 +291,7 @@ async function saveConfigForm(e){
     FISCAL_PRESENCIAL: { ...COOP.FISCAL_PRESENCIAL, inicio:$("#cfgFiscalInicio").value, fim:$("#cfgFiscalFim").value },
     PENALIDADE_POR_MIN: parseInt($("#cfgPenalidadePorMin").value),
     PENALIDADE_ARREDONDAMENTO: $("#cfgArredondamento").value,
+    ...lerRotacaoTv($("#cfgTv")),
   };
   setConfig(cfg);
   await logAuditAction("Alteração de configurações", JSON.stringify(cfg));

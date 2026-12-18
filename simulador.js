@@ -53,7 +53,30 @@
   // parada anterior — sem isso, um atraso grande registrado pelo fiscal numa
   // parada cedo fazia os `previsto` (menores) das paradas seguintes parecerem
   // todos já ultrapassados, e o veículo pulava direto para "finalizado".
-  function posicao(dateStr, filaRow, rotaParadasCoords, agoraMs){
+  // CMD005-G: `percurso` (opcional, [[lat,lng],…] no sentido da viagem) é a
+  // MESMA linha desenhada no mapa; com ele o veículo avança sobre o trajeto,
+  // por distância, em vez de cortar em linha reta entre as paradas.
+  function trechoDoPercurso(percurso, de, para){
+    const pts = percurso.map(p => ({ lat:p[0], lng:p[1] }));
+    const perto = (alvo, ini) => { let m=ini, d=Infinity;
+      for(let i=ini;i<pts.length;i++){ const x=haversineKm(pts[i],alvo); if(x<d){ d=x; m=i; } } return m; };
+    const i = perto(de,0), j = perto(para,i);
+    return [de, ...pts.slice(i+1,j), para];
+  }
+  function aoLongo(pts, fracao){
+    const trechos = pts.slice(1).map((p,i) => haversineKm(pts[i],p));
+    const km = trechos.reduce((s,d)=>s+d,0);
+    let resta = km*fracao;
+    for(let i=0;i<trechos.length;i++){
+      if(resta <= trechos[i] || i===trechos.length-1){
+        const f = trechos[i] ? Math.min(1, resta/trechos[i]) : 0;
+        return { lat:lerp(pts[i].lat,pts[i+1].lat,f), lng:lerp(pts[i].lng,pts[i+1].lng,f), km };
+      }
+      resta -= trechos[i];
+    }
+  }
+
+  function posicao(dateStr, filaRow, rotaParadasCoords, agoraMs, percurso){
     const ps = filaRow.paradas;
     let desvioMs = 0, pisoAnterior = -Infinity;
     const tempos = ps.map(p => {
@@ -76,7 +99,8 @@
     if(idx === tempos.length-1){
       const last = rotaParadasCoords[rotaParadasCoords.length-1];
       return { lat:last.lat, lng:last.lng, status:"finalizado", pertoDePonto:false,
-        emMovimento:false, atrasoMin:0, velocidadeKmh:0, paradaAtualId:last.id, fracao:1 };
+        emMovimento:false, atrasoMin:0, velocidadeKmh:0, paradaAtualId:last.id, fracao:1,
+        inicioEm:tempos[0], chegadaEm:tempos[tempos.length-1] };
     }
 
     if(idx === -1){
@@ -107,15 +131,16 @@
     // em qualquer aba, então continua consistente entre painéis.
     const seed = Math.sin(filaRow.veiculoId.length*999 + Math.round(fracao*1000)) * 0.0006;
 
-    const distKm = haversineKm(de, para);
+    const via = percurso && percurso.length > 1 ? aoLongo(trechoDoPercurso(percurso, de, para), fracao) : null;
+    const distKm = via ? via.km : haversineKm(de, para);
     const velocidadeKmh = duracaoMs>0 ? Math.round((distKm/(duracaoMs/3600000))*10)/10 : 0;
 
     return {
-      lat: lerp(de.lat, para.lat, fracao) + seed,
-      lng: lerp(de.lng, para.lng, fracao) + seed,
+      lat: via ? via.lat : lerp(de.lat, para.lat, fracao) + seed,
+      lng: via ? via.lng : lerp(de.lng, para.lng, fracao) + seed,
       status: "em-viagem", pertoDePonto: fracao > 0.85 || fracao < 0.12,
       emMovimento: fracao > 0 && fracao < 1, atrasoMin, velocidadeKmh,
-      paradaAtualId: para.id, fracao,
+      paradaAtualId: para.id, fracao, inicioEm: tempos[0], chegadaEm: tempos[tempos.length-1],
     };
   }
 
@@ -143,6 +168,8 @@
     ]);
     if(!rota) return {};
     const coords = (rota.paradas||[]).slice().sort((a,b)=>a.ordem-b.ordem);
+    const percurso = window.Mapa?.percurso && coords.length > 1 ? window.Mapa.percurso(coords, rota.tracado) : null;
+    const percursoVolta = percurso ? percurso.slice().reverse() : null;
     const agora = Date.now();
     const nomes=new Map(pessoas.map(p=>[p.id,p.nome]));
     const condutores=new Map(sessoes.filter(s=>!s.encerradoEm).map(s=>[s.veiculoId,s.motoristaId]));
@@ -154,7 +181,7 @@
       if(!v || v.situacao !== "Ativo"){delete cacheVisual[row.veiculoId];continue;}
 
       const coordenadas = row.sentido==="volta" ? [...coords].reverse() : coords;
-      const pos = posicao(dateStr, row, coordenadas, agora);
+      const pos = posicao(dateStr, row, coordenadas, agora, row.sentido==="volta" ? percursoVolta : percurso);
       cacheVisual[row.veiculoId] = { ...pos, veiculoId: row.veiculoId, prefixo: v.prefixo, atualizadaEm: agora,
         origem:"simulacao",motorista:nomes.get(condutores.get(v.id)||v.motoristaId),placa:v.placa,
         sentido:row.sentido==="volta"?"Volta":"Ida",
@@ -232,7 +259,11 @@
   function temRegistroReal(fila){
     return fila.some(f => (f.viagemNum||1) > 1 || f.paradas.some(p => p.real || (p.registros && p.registros.length)));
   }
-  async function ancorarDemoSeNecessario(dateStr, agora = Date.now()){
+  // CMD005-G: `emRota` (usado ao iniciar a demonstração) recua a base para que
+  // já existam veículos distribuídos pelo percurso. Com a base em "agora - 2
+  // min", toda a frota começava a menos de 400 m do terminal e o mapa mostrava
+  // um único grupo de 30, mesmo com veículos já em viagem.
+  async function ancorarDemoSeNecessario(dateStr, agora = Date.now(), { emRota = false } = {}){
     // CMD005-F: no acesso real sincronizado a escala é a da cooperativa —
     // nunca é deslocada pela demonstração.
     if(window.COOP?.SYNC_REAL) return { ancorada:false, motivo:"acesso-real" };
@@ -250,12 +281,12 @@
     const mins = ordenadas.map(f => T.toMin(f.paradas[0].previsto));
     const original = mins.length > 1 && mins[1] > mins[0] ? mins[1] - mins[0] : COOP.INTERVALO_MIN;
     const agoraMin = new Date(agora).getHours()*60 + new Date(agora).getMinutes();
-    const base = agoraMin - 2;
     // Os horários são "HH:MM" do próprio dia: uma escala que passasse da
     // meia-noite voltaria a 00:xx e esses veículos apareceriam já
     // "concluídos". Comprime o intervalo da DEMONSTRAÇÃO para caber até
     // 23:59 (mínimo de 1 min); só depois das ~23h ainda pode não caber.
     const duracao = T.toMin(ordenadas[0].paradas[ordenadas[0].paradas.length-1].previsto) - T.toMin(ordenadas[0].paradas[0].previsto);
+    const base = emRota ? Math.max(0, agoraMin - Math.max(2, Math.round(duracao*.9))) : agoraMin - 2;
     const cabe = ordenadas.length > 1 ? Math.floor((1439 - base - Math.max(0,duracao)) / (ordenadas.length-1)) : original;
     const intervalo = Math.max(1, Math.min(original, cabe));
     ordenadas.forEach((f,i) => {
@@ -277,7 +308,7 @@
     // (sem chamar onUpdate: uma lista vazia apagaria do mapa as posições GPS.)
     if(window.COOP?.SYNC_REAL) return { stop };
     const loop = async () => { const c = await tick(dateStr); if(onUpdate) onUpdate(c); };
-    ancorarDemoSeNecessario(dateStr).then(loop);
+    ancorarDemoSeNecessario(dateStr, Date.now(), { emRota:true }).then(loop);
     handle = setInterval(loop, 4000);
     return { stop };
   }

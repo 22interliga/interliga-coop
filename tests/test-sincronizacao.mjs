@@ -193,3 +193,51 @@ test('CMD005-F cadastro base do piloto é idempotente e não sobrescreve altera�
   assert.equal(db.prepare("SELECT data FROM sync_docs WHERE id='PILOTO-01'").get().data,'x');
   assert.ok(!/cpf|telefone":"\d/i.test(sql.replace(/"telefone":""/g,'')),'sem dado pessoal');
 });
+
+// CMD005-G — isolamento entre proprietários da MESMA cooperativa, no servidor.
+async function duasFrotas(t){
+  const f=fixture(t), ops=(await f.login('ops')).token, pres=(await f.login('pres')).token, dono=(await f.login('dono')).token;
+  const r=await f.lote(ops,[
+    op('veiculos','v1',{prefixo:'1',proprietarioId:'dono'}),op('veiculos','v2',{prefixo:'2',proprietarioId:'outro'}),
+    op('veiculos','v3',{prefixo:'3',proprietarioId:'outro',responsavelId:'dono'}),
+    op('pessoas','dono',{nome:'Dono',tipo:'Proprietário',telefone:'tel-dono'}),op('pessoas','outro',{nome:'Outro',tipo:'Proprietário',telefone:'tel-outro',documento:'doc-outro'}),
+    op('fila_2026-12-18','f1',{veiculoId:'v1'}),op('fila_2026-12-18','f2',{veiculoId:'v2'}),
+    op('penalidades','p1',{veiculoId:'v1'}),op('penalidades','p2',{veiculoId:'v2'}),
+    op('cooperativa','coop',{nome:'Coop',caixa:'saldo-coop'}),op('rotas','r1',{nome:'Rota'}),
+  ]);
+  assert.ok(r.resultados.every(x=>x.status==='ok'));
+  await f.lote(pres,[op('cobrancas','c1',{cooperadoId:'dono',valor:1}),op('cobrancas','c2',{cooperadoId:'outro',valor:2})]);
+  return {f,ops,dono};
+}
+const ids=(m,col)=>m.docs.filter(d=>d.col===col&&!d.deleted).map(d=>d.id).sort().join();
+
+test('CMD005-G proprietário recebe do servidor só a própria frota',async t=>{
+  const {f,dono,ops}=await duasFrotas(t), m=await f.mudancas(dono);
+  assert.equal(ids(m,'veiculos'),'v1,v3'); assert.equal(ids(m,'fila_2026-12-18'),'f1'); assert.equal(ids(m,'penalidades'),'p1');
+  assert.ok(!ids(m,'cobrancas').includes('c2')); assert.equal(ids(m,'rotas'),'r1');
+  const texto=JSON.stringify(m); for(const x of ['tel-outro','doc-outro','saldo-coop']) assert.ok(!texto.includes(x),x);
+  assert.ok(texto.includes('tel-dono'),'vê o próprio telefone');
+  assert.ok(!m.docs.some(d=>d.id==='v2'),'nem a existência do veículo alheio');
+  assert.equal(ids(await f.mudancas(ops),'veiculos'),'v1,v2,v3','a Operação continua vendo tudo');
+  const col=await (await f.req('/dados/mudancas?desde=0&col=veiculos',dono)).json();
+  assert.equal(ids(col,'veiculos'),'v1,v3');
+});
+
+test('CMD005-G proprietário não grava em veículo alheio',async t=>{
+  const {f,dono}=await duasFrotas(t);
+  const st=async o=>(await f.lote(dono,[o])).resultados[0].status;
+  assert.equal(await st(op('turnosCondutor','t1',{veiculoId:'v1',motoristaId:'m'})),'ok');
+  assert.equal(await st(op('turnosCondutor','t2',{veiculoId:'v2',motoristaId:'m'})),'negado');
+  assert.equal(await st(op('turnosCondutor','t1',{veiculoId:'v2',motoristaId:'m'},1)),'negado');
+  assert.equal(await st(op('contestacoes','k1',{penalidadeId:'p1',solicitanteId:'dono'})),'ok');
+  assert.equal(await st(op('contestacoes','k2',{penalidadeId:'p2',solicitanteId:'dono'})),'negado');
+  assert.equal(await st(op('contestacoes','k3',{penalidadeId:'p1',solicitanteId:'outro'})),'negado');
+});
+
+test('CMD005-G veículo transferido sai da réplica do dono anterior',async t=>{
+  const {f,ops,dono}=await duasFrotas(t), m=await f.mudancas(dono);
+  await f.lote(ops,[op('veiculos','v1',{prefixo:'1',proprietarioId:'outro',nota:'sigilo'},1),op('veiculos','v2',{prefixo:'2',proprietarioId:'outro',x:1},1)]);
+  const n=await f.mudancas(dono,m.cursor), v=n.docs.filter(d=>d.col==='veiculos');
+  assert.deepEqual(v.map(d=>[d.id,d.deleted,d.data]),[['v1',true,null]]);
+  assert.ok(!JSON.stringify(n).includes('sigilo'));
+});

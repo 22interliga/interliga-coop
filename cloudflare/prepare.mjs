@@ -71,8 +71,8 @@ patch('login.html', [[
 ]]);
 
 patch('operacao.html', [[
-  '<div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div>',
-  '<div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div>\n        <div id="gpsRealLista" class="gps-real-lista" style="font-size:13px;color:#4a5570;margin-top:6px"></div>',
+  '<div id="mapaContainer" class="mapa-amplo"></div>',
+  '<div id="mapaContainer" class="mapa-amplo"></div>\n        <div id="gpsRealLista" class="gps-real-lista" style="font-size:13px;color:#4a5570;margin-top:6px"></div>',
 ], [
   'mapaOp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);',
   'mapaOp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);\n    window.GPSReal?.acompanhar(mapaOp, "gpsRealLista");',
@@ -90,8 +90,8 @@ patch('painel-tv.html', [[
 ]]);
 
 patch('proprietario.html', [[
-  '<div class="card"><div class="card-b"><div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div></div></div>',
-  `<div class="card"><div class="card-b"><div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div></div></div>
+  '<div class="card"><div class="card-b"><div id="mapaContainer" class="mapa-amplo"></div></div></div>',
+  `<div class="card"><div class="card-b"><div id="mapaContainer" class="mapa-amplo"></div></div></div>
     <div class="card mt" id="gpsRealTurnos" hidden>
       <div class="card-h"><h3>Turnos reais · piloto GPS</h3></div>
       <div class="card-b">
@@ -225,6 +225,9 @@ patch('motorista.html', [[
 patch('fiscal.html', [[
   '<script src="app.js"></script>',
   '<script src="app.js"></script>\n<script src="gps-real.js"></script>',
+], [
+  'mapaFiscal = Mapa.criar("mapaContainer", (ROTA.paradas||[]).slice().sort((a,b)=>a.ordem-b.ordem), ROTA.tracado);',
+  'mapaFiscal = Mapa.criar("mapaContainer", (ROTA.paradas||[]).slice().sort((a,b)=>a.ordem-b.ordem), ROTA.tracado);\n  window.GPSReal?.acompanhar(mapaFiscal);',
 ]]);
 
 patch('presidente.html', [[

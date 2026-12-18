@@ -199,7 +199,7 @@ function renderTop(active){
   document.body.insertAdjacentHTML("afterbegin", `
     <div class="demo-ribbon">${icon("warn")}Ambiente de demonstração — dados fictícios, sem GPS real</div>
     <div class="topbar">
-      <div class="brand">${icon("bus")}
+      <div class="brand"><img class="brand-logo" src="marca-interliga.webp" width="36" height="36" alt="Interliga Tecnologia">
         <div>Interliga Coop<small>${esc(COOP.ROTA)}</small></div>
       </div>
       <button class="navToggle" id="navToggle" type="button" aria-controls="navMenu" aria-label="Abrir menu" aria-expanded="false">${icon("menu")}</button>
@@ -524,6 +524,36 @@ function rotuloStatusFrota(linha){
   const st = STATUS_FROTA[linha?.status] || STATUS_FROTA.aguardando;
   if(linha?.status==="finalizado" && linha.origemStatus!=="registro") return "Concluída · simulação";
   return st.label;
+}
+
+// CMD005-G — alternância das telas do painel TV (configuração da cooperativa).
+const TELAS_TV = { alternar:"Alternar as duas telas", "1":"Fixar tela 1 (mapa)", "2":"Fixar tela 2 (fila)" };
+function rotacaoTv(cfg = getConfig()){
+  const s = Math.round(Number(cfg.TV_SEGUNDOS));
+  return { segundos: s>=10 && s<=600 ? s : 20, tela: Object.hasOwn(TELAS_TV, cfg.TV_TELA) ? cfg.TV_TELA : "alternar" };
+}
+function rotacaoTvCamposHTML(){
+  return `<div class="field"><label>Telas do painel TV</label><select class="input" name="tvTela">${Object.entries(TELAS_TV).map(([v,t])=>`<option value="${v}">${t}</option>`).join("")}</select></div>
+    <div class="field"><label>Tempo de cada tela (segundos, 10 a 600)</label><input class="input" name="tvSegundos" type="number" min="10" max="600" required></div>`;
+}
+function preencherRotacaoTv(raiz){
+  const r = rotacaoTv();
+  raiz.querySelector("[name=tvTela]").value = r.tela; raiz.querySelector("[name=tvSegundos]").value = r.segundos;
+}
+function lerRotacaoTv(raiz){
+  const r = rotacaoTv({ TV_TELA:raiz.querySelector("[name=tvTela]").value, TV_SEGUNDOS:raiz.querySelector("[name=tvSegundos]").value });
+  return { TV_TELA:r.tela, TV_SEGUNDOS:r.segundos };
+}
+function salvarRotacaoTv(raiz){ setConfig({ ...getConfig(), ...lerRotacaoTv(raiz) }); }
+
+// CMD005-G — logomarca da cooperativa: imagem pequena gravada no próprio
+// cadastro (cooperativa/coop, campo `logo`), isolada por cooperativa e
+// sincronizada como os demais dados. Só imagem rasterizada embutida: nunca
+// endereço externo nem SVG.
+const LOGO_COOP_MAX = 40000; // caracteres (documento sincronizado aceita 64 KB)
+function logoCooperativa(coop){
+  const l = coop?.logo;
+  return typeof l==="string" && l.length<=LOGO_COOP_MAX && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(l) ? l : "";
 }
 
 function frotaKpisHTML(linhas){

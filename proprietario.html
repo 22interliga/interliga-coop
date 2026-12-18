@@ -11,7 +11,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap larga">
   <div class="page-head"><div><div class="eyebrow">Acompanhamento em tempo real</div><h1>Meus Veículos</h1></div></div>
 
   <div class="tabs" id="propTabs">
@@ -29,8 +29,8 @@
   </div>
 
   <div class="panel" id="mapa">
-    <div class="banner">Mostra só os veículos deste proprietário — isolamento entre proprietários e entre cooperativas.</div>
-    <div class="card"><div class="card-b"><div id="mapaContainer" style="height:420px;border-radius:10px;overflow:hidden"></div></div></div>
+    <div id="propAcomp" title="Somente os veículos deste proprietário"></div>
+    <div class="card"><div class="card-b"><div id="mapaContainer" class="mapa-amplo"></div></div></div>
     <div data-ocorrencias-local class="ocorrencias-local"></div>
   </div>
 
@@ -233,6 +233,8 @@ async function initMapaProp(){
   const rota = await DB.get("rotas", COOP.ROTA_PADRAO);
   mapaProp = Mapa.criar("mapaContainer", (rota.paradas||[]).sort((a,b)=>a.ordem-b.ordem), rota.tracado);
   Mapa.configurarFiltro(mapaProp,MEUS_VEICULOS);
+  const meus = (await DB.all("veiculos")).filter(v=>MEUS_VEICULOS.includes(v.id));
+  Mapa.painelAcompanhamento(mapaProp, $("#propAcomp"), meus.map(v=>({ id:v.id, prefixo:v.prefixo })));
   const date = T.today();
   await FILA.build(date, ROTA_PADRAO);
   Simulador.start(date, posicoes => Mapa.atualizarFrota(mapaProp, posicoes, MEUS_VEICULOS));

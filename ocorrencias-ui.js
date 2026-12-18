@@ -65,8 +65,8 @@
       if(!primeira&&novos.length){bip();aviso.textContent="Nova ocorrência: "+nome(novos[0].kind);}
       rows.forEach(o=>visto.add(o.id));primeira=false;
       ativos=rows.filter(o=>!o.resolved&&o.vehicle);
-      document.dispatchEvent(new Event("coop-ocorrencias-atualizadas"));
       q("[data-contagem]").textContent=ativos.length?"("+ativos.length+" ativas)":"";
+      document.dispatchEvent(new Event("coop-ocorrencias-atualizadas"));
       const lista=q("[data-lista]");lista.replaceChildren();
       for(const o of filtradas){
         const item=document.createElement("article"), titulo=document.createElement("strong"), detalhe=document.createElement("p");

@@ -268,7 +268,7 @@
   function montarGestaoTv(){
     if(cred.tipo !== "sessao" || !["operacao","presidente"].includes(cred.role)) return;
     if(!/(operacao|presidente)\.html$/.test(location.pathname)) return;
-    const destino = document.querySelector("main") || document.querySelector(".container") || document.body;
+    const destino = document.querySelector(".wrap") || document.querySelector("main") || document.body;
     const box = document.createElement("details");
     box.className = "card mt coop-tv-gestao";
     box.innerHTML = `<summary class="card-h"><h3>Painéis TV · credencial do aparelho</h3></summary>
